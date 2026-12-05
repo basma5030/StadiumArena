@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "730553397493",
+    "project_id": "stadium-arena-2026",
+    "storage_bucket": "stadium-arena-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730553397493:android:a6e069db096fde68c455bc",
+        "android_client_info": {
+          "package_name": "com.stadiumarena.customer"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "730553397493-b7hd5ktlbgsil52me2uod5re4di52q77.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBrdyxyj3L1Jxa76XrvnBIE6Hik_G9-ubE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "730553397493-b7hd5ktlbgsil52me2uod5re4di52q77.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730553397493:android:1acb8bdebb5705ebc455bc",
+        "android_client_info": {
+          "package_name": "com.stadiumarena.vendor"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "730553397493-b7hd5ktlbgsil52me2uod5re4di52q77.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBrdyxyj3L1Jxa76XrvnBIE6Hik_G9-ubE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "730553397493-b7hd5ktlbgsil52me2uod5re4di52q77.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

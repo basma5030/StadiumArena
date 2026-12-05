@@ -1,0 +1,12 @@
+name: stadium_shared
+description: Shared models and services for Stadium Arena apps.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cloud_firestore: ^7.2.0
