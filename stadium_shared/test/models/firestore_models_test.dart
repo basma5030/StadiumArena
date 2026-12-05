@@ -104,6 +104,7 @@ void main() {
   group('UserModel.fromFirestore', () {
     test('reads user profile correctly', () async {
       final date = DateTime(2026, 12, 5);
+      final updatedDate = DateTime(2026, 12, 6);
       final ref = firestore.collection('users').doc('user-1');
 
       await ref.set({
@@ -111,6 +112,7 @@ void main() {
         'name': 'Test User',
         'email': 'test@example.com',
         'createdAt': Timestamp.fromDate(date),
+        'updatedAt': Timestamp.fromDate(updatedDate),
       });
 
       final snapshot = await ref.get();
@@ -120,6 +122,7 @@ void main() {
       expect(user.name, 'Test User');
       expect(user.email, 'test@example.com');
       expect(user.createdAt, date);
+      expect(user.updatedAt, updatedDate);
     });
 
     test('uses document ID when uid is missing', () async {
@@ -131,6 +134,8 @@ void main() {
       final user = UserModel.fromFirestore(snapshot);
 
       expect(user.uid, 'user-2');
+      expect(user.createdAt, isNull);
+      expect(user.updatedAt, isNull);
     });
   });
 }

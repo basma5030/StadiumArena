@@ -5,12 +5,14 @@ class UserModel {
   final String name;
   final String email;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   const UserModel({
     required this.uid,
     required this.name,
     required this.email,
     this.createdAt,
+    this.updatedAt,
   });
 
   factory UserModel.fromFirestore(
@@ -22,13 +24,19 @@ class UserModel {
       throw StateError('User document ${document.id} has no data.');
     }
 
-    final timestamp = data['createdAt'];
+    final createdAtTimestamp = data['createdAt'];
+    final updatedAtTimestamp = data['updatedAt'];
 
     return UserModel(
       uid: data['uid'] as String? ?? document.id,
       name: data['name'] as String? ?? '',
       email: data['email'] as String? ?? '',
-      createdAt: timestamp is Timestamp ? timestamp.toDate() : null,
+      createdAt: createdAtTimestamp is Timestamp
+          ? createdAtTimestamp.toDate()
+          : null,
+      updatedAt: updatedAtTimestamp is Timestamp
+          ? updatedAtTimestamp.toDate()
+          : null,
     );
   }
 
