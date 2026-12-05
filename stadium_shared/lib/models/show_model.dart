@@ -65,12 +65,9 @@ class ShowModel {
       'imageUrl': imageUrl,
       'showDate': Timestamp.fromDate(showDate),
       'status': status,
-      if (createdAt != null)
-        'createdAt': Timestamp.fromDate(createdAt!),
-      if (titleLowercase != null)
-        'titleLowercase': titleLowercase,
-      if (imageStoragePath != null)
-        'imageStoragePath': imageStoragePath,
+      if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
+      if (titleLowercase != null) 'titleLowercase': titleLowercase,
+      if (imageStoragePath != null) 'imageStoragePath': imageStoragePath,
     };
   }
 }
