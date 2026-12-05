@@ -10,3 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   cloud_firestore: ^7.2.0
+
+dev_dependencies:
+  fake_cloud_firestore: ^4.5.0
+  flutter_test:
+    sdk: flutter
