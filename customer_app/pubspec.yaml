@@ -41,6 +41,8 @@ dependencies:
   firebase_storage: ^14.1.0
   stadium_shared:
     path: ../stadium_shared
+  # State management (project decision: Provider).
+  provider: ^6.1.2
 
 dev_dependencies:
   flutter_test:

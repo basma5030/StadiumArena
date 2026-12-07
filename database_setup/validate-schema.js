@@ -21,7 +21,7 @@ const tests = [
   ["Valid show", validateShow({
     title: "Stunt Show",
     description: "Demo show",
-    imageUrl: "",
+    imageBase64: "",
     showDate: now,
     status: "active",
     createdAt: now,
@@ -31,7 +31,7 @@ const tests = [
   ["Reject more than 5 slots", validateShow({
     title: "Stunt Show",
     description: "Demo show",
-    imageUrl: "",
+    imageBase64: "",
     showDate: now,
     status: "active",
     createdAt: now,
@@ -41,7 +41,7 @@ const tests = [
   ["Reject show without createdAt", validateShow({
     title: "Stunt Show",
     description: "Demo show",
-    imageUrl: "",
+    imageBase64: "",
     showDate: now,
     status: "active",
     titleLowercase: "stunt show",
@@ -50,7 +50,7 @@ const tests = [
   ["Reject show without titleLowercase", validateShow({
     title: "Stunt Show",
     description: "Demo show",
-    imageUrl: "",
+    imageBase64: "",
     showDate: now,
     status: "active",
     createdAt: now,
@@ -59,7 +59,7 @@ const tests = [
   ["Reject incorrect titleLowercase", validateShow({
     title: "Stunt Show",
     description: "Demo show",
-    imageUrl: "",
+    imageBase64: "",
     showDate: now,
     status: "active",
     createdAt: now,

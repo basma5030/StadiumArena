@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug only: allow plain-text traffic to the local Firestore
+         Emulator (10.0.2.2:8085). Release builds keep the default. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

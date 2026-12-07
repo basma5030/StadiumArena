@@ -15,6 +15,7 @@ const LIMITS = Object.freeze({
   MIN_SEAT_NUMBER: 1,
   MAX_SEAT_NUMBER: 47,
   MAX_SLOTS_PER_SHOW: 5,
+  MAX_IMAGE_BASE64_CHARS: 700 * 1024,
 });
 
 const SHOW_STATUS = Object.freeze({
@@ -94,8 +95,12 @@ function validateShow(show, slotCount) {
     return result(false, "Show description is required.");
   }
 
-  if (typeof show.imageUrl !== "string") {
-    return result(false, "imageUrl must be a string.");
+  if (typeof show.imageBase64 !== "string") {
+    return result(false, "imageBase64 must be a string.");
+  }
+
+  if (show.imageBase64.length > LIMITS.MAX_IMAGE_BASE64_CHARS) {
+    return result(false, "imageBase64 must be at most 700 KB.");
   }
 
   if (!isDateValue(show.showDate)) {

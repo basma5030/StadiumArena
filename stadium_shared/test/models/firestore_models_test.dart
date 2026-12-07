@@ -18,7 +18,7 @@ void main() {
       await ref.set({
         'title': 'Test Match',
         'description': 'Test description',
-        'imageUrl': '',
+        'imageBase64': '',
         'showDate': Timestamp.fromDate(date),
         'status': ShowStatus.active,
         'createdAt': Timestamp.fromDate(date),
