@@ -191,6 +191,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
           slotLabel: slot.label,
           userId: widget.userId,
           bookingService: widget.bookingService,
+          authService: widget.authService,
         ),
       ),
     );
