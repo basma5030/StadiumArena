@@ -50,9 +50,9 @@ Both applications use the local `stadium_shared` package.
 
 | `bookings` | Customer reservations |
 
-| `notifications` | Vendor booking notifications |
+| `vendorNotificationEvents` | Idempotency records for Vendor FCM broadcasts (trusted backend only) |
 
-| `vendorDevices` | Vendor notification device records |
+| `users/{uid}/notifications` | Persistent Customer notification inbox |
 
 
 
@@ -61,6 +61,8 @@ Both applications use the local `stadium_shared` package.
 
 
 - `shows/{showId}/slots/{slotId}`
+- `users/{uid}/devices/{token}` — Customer FCM token registrations
+- `users/{uid}/notifications/{notificationId}` — Customer inbox items
 
 
 
@@ -112,9 +114,11 @@ Both applications use the local `stadium_shared` package.
 
 
 
-- `booking_created`
+- `show_updated`
 
-- `booking_cancelled`
+- `show_cancelled`
+
+- `show_deleted`
 
 
 
@@ -191,7 +195,7 @@ Firestore path: `users/{uid}`
 
 | `name` | String | Required |
 
-| `email` | String | Required |
+| `email` | String | Required; trimmed and normalized to lowercase |
 
 | `createdAt` | Timestamp | Required |
 
@@ -236,79 +240,34 @@ Rules:
 
 Shared model: `BookingModel` (`fromFirestore`, `toFirestore`, `validateSeats`, `isValid`).
 
-### 4.5 Notification
+### 4.5 Customer Notification
 
+Firestore path: `users/{uid}/notifications/{notificationId}`
 
+The trusted Functions backend creates one inbox item per affected customer for show/slot changes. The notification ID is derived from the triggering event so retries do not create duplicate inbox items.
 
-Firestore path: `notifications/{notificationId}`
+Fields:
+- `title`, `body`, `type`, `showId`, optional `showTitle` / `slotId`
+- `route`, `createdAt`, `isRead`, `deliveryStatus`
+- `pushSentAt` is written only after at least one device push succeeds.
 
+Supported types: `show_updated`, `show_cancelled`, `show_deleted`.
 
+### 4.6 Customer Device
 
-Current validated fields:
+Firestore path: `users/{uid}/devices/{token}`
 
+Fields: `token`, `platform` (`android` / `ios`), `updatedAt`. Customers can write and delete only their own device records. The Functions backend reads these records to send Customer pushes.
 
+### 4.7 Vendor Notification Events
 
-| Field | Type | Requirement |
+Firestore path: `vendorNotificationEvents/{notificationId}`
 
-|---|---|---|
+The trusted Functions backend stores idempotency and delivery state for broadcasts to the `vendor_all_devices` FCM topic. Vendor devices do not register identity documents: Vendor remains login-free and each installation subscribes to the topic. Topic membership is not authorization.
 
-| `type` | String | Required |
+**Deployment constraint:** Cloud Functions are not deployed on the current Firebase Spark plan. The Functions source and unit tests remain in the repository, but Vendor FCM broadcasts, Customer push delivery, and Customer-registration pushes are unavailable until a trusted backend is deployed on a plan that supports it. Do not describe these pushes as live on Spark. The Vendor's local booking watcher is the current no-cost fallback; it cannot guarantee delivery after Android Force Stop or device restart.
 
-| `title` | String | Required |
-
-| `body` | String | Required |
-
-| `showId` | String | Required |
-
-| `slotId` | String | Required |
-
-| `totalBooked` | Number | Required |
-
-| `isRead` | Boolean | Required |
-
-
-
-Allowed notification types: `booking_created`, `booking_cancelled`.
-
-
-
-The notification recipient and trusted delivery mechanism must be finalized before implementation.
-
-
-
-### 4.6 Vendor Device
-
-
-
-Firestore path: `vendorDevices/{deviceId}`
-
-
-
-Current validated fields:
-
-
-
-| Field | Type | Requirement |
-
-|---|---|---|
-
-| `fcmToken` | String | Required |
-
-| `platform` | String | Required |
-
-| `enabled` | Boolean | Required |
-
-
-
-Allowed platforms: `android`, `ios`.
-
-
-
-Device registration and authorization are not enabled in the current security rules.
-
-
-
----
+`notifications` and `vendorDevices` are legacy collection names and must not be used by new code.
 
 
 

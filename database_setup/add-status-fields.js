@@ -1,16 +1,4 @@
-const { initializeApp, cert } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
-
-const serviceAccount = require(
-  "C:\\StadiumArena_Secrets\\service-account.json"
-);
-
-initializeApp({
-  credential: cert(serviceAccount),
-  projectId: "stadium-arena-2026",
-});
-
-const db = getFirestore();
+const { db, FieldValue } = require("./firebase-admin");
 
 const demoShowIds = [
   "demo-show-1",

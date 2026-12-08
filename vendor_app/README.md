@@ -29,9 +29,14 @@ A background **foreground service** (`flutter_background_service`) runs
 a slot's `totalBooked` increases, the vendor gets a **local notification**
 ("New booking: <show>" — "<slot>: N new seats booked. Total booked X/47").
 
-- Keeps working after the vendor closes the app / swipes it away. Android
-  shows a small permanent notification "Watching for new bookings…" while
-  the service runs (Android requirement).
+- Started automatically by the Vendor app on Android. It can keep working
+  after the vendor swipes the app away while Android keeps the foreground
+  service alive. Android shows a permanent notification "Watching for new
+  bookings…" while the service runs (Android requirement).
+- This local watcher is the Spark/no-cost path. If a trusted Cloud Functions
+  backend is ever deployed, build with
+  `--dart-define=ENABLE_LOCAL_BOOKING_WATCHER=false` to avoid duplicate
+  booking alerts from the local watcher and FCM.
 - The last total per slot is saved (SharedPreferences). When the app starts
   after being stopped, bookings made meanwhile are notified once.
 - No notification for a failed booking (nothing is written) or a slot edit.
@@ -41,9 +46,10 @@ a slot's `totalBooked` increases, the vendor gets a **local notification**
   and the total.
 - Android 13+ asks for the notification permission the first time.
 - **Limits:** after Force Stop or a phone restart nothing runs until the app
-  is opened again (then missed bookings are notified). Guaranteed push while
-  fully stopped would need FCM + Cloud Functions (Blaze plan) — out of scope.
-  iOS does not allow this kind of service; there it works while the app runs.
+  is opened again (then missed bookings are notified). The Cloud Functions
+  source is present but is NOT deployed on the current Spark plan; therefore
+  FCM booking/customer-registration/show-update pushes are not live. iOS does
+  not allow this kind of service; there it works while the app runs.
 
 ## Images
 

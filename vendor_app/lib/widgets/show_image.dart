@@ -12,6 +12,8 @@ class ShowImage extends StatefulWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.cacheWidth,
+    this.cacheHeight,
     this.borderRadius = BorderRadius.zero,
   });
 
@@ -19,6 +21,8 @@ class ShowImage extends StatefulWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
+  final int? cacheWidth;
+  final int? cacheHeight;
   final BorderRadius borderRadius;
 
   @override
@@ -62,6 +66,10 @@ class _ShowImageState extends State<ShowImage> {
             width: widget.width,
             height: widget.height,
             fit: widget.fit,
+            cacheWidth: widget.cacheWidth ??
+                (widget.width == null ? null : (widget.width! * 2).round()),
+            cacheHeight: widget.cacheHeight ??
+                (widget.height == null ? null : (widget.height! * 2).round()),
             gaplessPlayback: true,
             errorBuilder: (context, _, _) => _placeholder(context),
           );

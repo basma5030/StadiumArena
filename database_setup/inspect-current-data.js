@@ -1,16 +1,4 @@
-const { initializeApp, cert } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
-
-const serviceAccount = require(
-  "C:\\StadiumArena_Secrets\\service-account.json"
-);
-
-initializeApp({
-  credential: cert(serviceAccount),
-  projectId: "stadium-arena-2026",
-});
-
-const db = getFirestore();
+const { db } = require("./firebase-admin");
 
 async function inspect() {
   const shows = await db.collection("shows").get();
