@@ -18,7 +18,7 @@ void main() {
       await shows.doc('old-show').set({
         'title': 'Old Show',
         'description': 'Old description',
-        'imageUrl': '',
+        'imageBase64': '',
         'showDate': DateTime(2026, 12, 12),
         'status': ShowStatus.active,
         'createdAt': DateTime(2026, 12, 1),
@@ -27,7 +27,7 @@ void main() {
       await shows.doc('new-show').set({
         'title': 'New Show',
         'description': 'New description',
-        'imageUrl': '',
+        'imageBase64': '',
         'showDate': DateTime(2026, 12, 15),
         'status': ShowStatus.active,
         'createdAt': DateTime(2026, 12, 5),
@@ -36,7 +36,7 @@ void main() {
       await shows.doc('cancelled-show').set({
         'title': 'Cancelled Show',
         'description': 'Cancelled description',
-        'imageUrl': '',
+        'imageBase64': '',
         'showDate': DateTime(2026, 12, 19),
         'status': ShowStatus.cancelled,
         'createdAt': DateTime(2026, 12, 6),
@@ -54,7 +54,7 @@ void main() {
       await firestore.collection('shows').doc('cancelled-show').set({
         'title': 'Cancelled Show',
         'description': '',
-        'imageUrl': '',
+        'imageBase64': '',
         'showDate': DateTime(2026, 12, 12),
         'status': ShowStatus.cancelled,
         'createdAt': DateTime(2026, 12, 1),
@@ -71,7 +71,7 @@ void main() {
       await firestore.collection('shows').doc('show-1').set({
         'title': 'Test Match',
         'description': 'Test description',
-        'imageUrl': '',
+        'imageBase64': '',
         'showDate': DateTime(2026, 12, 12),
         'status': ShowStatus.active,
       });
@@ -128,6 +128,73 @@ void main() {
       final result = await service.watchSlots('show-without-slots').first;
 
       expect(result, isEmpty);
+    });
+  });
+
+  group('ShowService robustness and search', () {
+    Future<void> addShow(String id, String title, {DateTime? createdAt}) {
+      return firestore.collection('shows').doc(id).set({
+        'title': title,
+        'description': 'd',
+        'imageBase64': '',
+        'showDate': DateTime(2026, 12, 12),
+        'status': ShowStatus.active,
+        'createdAt': createdAt ?? DateTime(2026, 12, 1),
+        'titleLowercase': title.trim().toLowerCase(),
+      });
+    }
+
+    test('watchActiveShows skips an invalid document', () async {
+      await addShow('good', 'Good Show');
+      await firestore.collection('shows').doc('broken').set({
+        'title': 'Broken',
+        'status': ShowStatus.active,
+        'createdAt': DateTime(2026, 12, 2),
+        // showDate missing -> cannot be parsed
+      });
+
+      final result = await service.watchActiveShows().first;
+
+      expect(result.map((s) => s.id), ['good']);
+    });
+
+    test('watchSlots skips an invalid slot', () async {
+      final slots = firestore.collection('shows/show-1/slots');
+      await slots.doc('ok').set({
+        'label': 'Ok',
+        'startAt': DateTime(2026, 12, 12, 10),
+        'totalSeats': 47,
+        'bookedSeats': [],
+        'totalBooked': 0,
+        'status': SlotStatus.available,
+      });
+      await slots.doc('bad').set({
+        'label': 'Bad',
+        'startAt': DateTime(2026, 12, 12, 11),
+        'totalSeats': 47,
+        // Corrupt data: seat numbers must be numbers.
+        'bookedSeats': ['x'],
+        'totalBooked': 1,
+        'status': SlotStatus.available,
+      });
+
+      final result = await service.watchSlots('show-1').first;
+
+      expect(result.map((s) => s.id), ['ok']);
+    });
+
+    test('searchShows matches a title prefix ignoring case and spaces',
+        () async {
+      await addShow('a', 'Final Match');
+      await addShow('b', 'Friendly Game');
+      await addShow('c', 'Semi Final');
+
+      final result = await service.searchShows('  FI ');
+
+      expect(result.map((s) => s.id), ['a']);
+      expect(await service.searchShows('f'), hasLength(2));
+      expect(await service.searchShows('zzz'), isEmpty);
+      expect(await service.searchShows('   '), isEmpty);
     });
   });
 }

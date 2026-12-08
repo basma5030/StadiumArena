@@ -1,30 +1,83 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:image/image.dart' as img;
+import 'package:stadium_shared/stadium_shared.dart';
+import 'package:vendor_app/app.dart';
+import 'package:vendor_app/services/show_image_service.dart';
 
-import 'package:vendor_app/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('Vendor app', () {
+    testWidgets('opens directly on the shows list (no login)', (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      await tester.pumpWidget(
+        VendorApp(showService: ShowService(firestore: firestore)),
+      );
+      await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      expect(find.text('My shows'), findsOneWidget);
+      expect(find.textContaining('No shows yet'), findsOneWidget);
+      expect(find.text('Add show'), findsOneWidget);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    testWidgets('lists active shows from Firestore', (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      final service = ShowService(firestore: firestore);
+      await service.createShow(
+        show: ShowModel(
+          id: 'show-1',
+          title: 'Derby Night',
+          description: 'Big match',
+          imageBase64: 'aGVsbG8=',
+          showDate: DateTime(2026, 12, 12),
+          status: ShowStatus.active,
+        ),
+      );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      await tester.pumpWidget(
+        VendorApp(showService: service),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Derby Night'), findsOneWidget);
+      expect(find.textContaining('0/5 slots'), findsOneWidget);
+    });
+  });
+
+  group('compressImageToBase64', () {
+    test('keeps a small JPEG unchanged', () {
+      final small = img.Image(width: 50, height: 50);
+      final jpg = Uint8List.fromList(img.encodeJpg(small));
+
+      expect(compressImageToBase64(jpg), base64Encode(jpg));
+    });
+
+    test('shrinks a large noisy PNG below 700 KB', () {
+      final big = img.Image(width: 1600, height: 1600);
+      var seed = 7;
+      for (final pixel in big) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        pixel
+          ..r = seed & 0xff
+          ..g = (seed >> 8) & 0xff
+          ..b = (seed >> 16) & 0xff;
+      }
+      final png = Uint8List.fromList(img.encodePng(big));
+
+      final result = compressImageToBase64(png);
+
+      expect(result.length, lessThanOrEqualTo(StadiumLimits.maxImageBase64Bytes));
+      expect(img.decodeJpg(base64Decode(result)), isNotNull);
+    });
+
+    test('rejects bytes that are not an image', () {
+      expect(
+        () => compressImageToBase64(Uint8List.fromList([1, 2, 3, 4])),
+        throwsA(isA<ImageProcessingException>()),
+      );
+    });
   });
 }

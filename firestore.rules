@@ -11,19 +11,318 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Shows: customers can read active shows only.
-    // Vendor writes remain blocked until a trusted backend is ready.
+    // ------------------------------------------------------------------
+    // Shows & slots (Member 2)
+    //
+    // PROJECT DECISION: the Vendor app has no login, so vendor writes are
+    // allowed WITHOUT Firebase Auth. These rules only validate the SHAPE and
+    // LIMITS of the data; they cannot prove the request comes from the
+    // Vendor app. Anyone with the project config could write valid shows.
+    // This is a documented trade-off for a course project, NOT production
+    // security. Vendor never gets read access to /bookings.
+    // ------------------------------------------------------------------
+
+    function showPath(showId) {
+      return /databases/$(database)/documents/shows/$(showId);
+    }
+
+    // Base64 is ASCII: characters == bytes. Must match
+    // StadiumLimits.maxImageBase64Bytes (700 KB).
+    function maxImageChars() {
+      return 716800;
+    }
+
+    function changed(field) {
+      return request.resource.data.diff(resource.data)
+        .affectedKeys().hasAny([field]);
+    }
+
+    // Fields allowed on a show document. imageUrl / imageStoragePath are
+    // legacy fields from the old Storage design; ShowService removes them
+    // on the next edit.
+    function isValidShowData(d) {
+      return d.keys().hasAll([
+          'title', 'description', 'showDate', 'status',
+          'createdAt', 'titleLowercase'
+        ])
+        && d.keys().hasOnly([
+          'title', 'description', 'imageBase64', 'showDate', 'status',
+          'createdAt', 'updatedAt', 'titleLowercase', 'slotCount',
+          'imageUrl', 'imageStoragePath'
+        ])
+        && d.title is string
+        && d.title.trim().size() > 0
+        && d.title.size() <= 100
+        && d.description is string
+        && d.description.trim().size() > 0
+        && d.description.size() <= 2000
+        && d.titleLowercase == d.title.trim().lower()
+        && d.showDate is timestamp
+        && d.createdAt is timestamp
+        && d.status in ['active', 'cancelled', 'completed']
+        && (!('imageBase64' in d)
+          || (d.imageBase64 is string
+            && d.imageBase64.size() <= maxImageChars()))
+        && (!('slotCount' in d)
+          || (d.slotCount is int && d.slotCount >= 0 && d.slotCount <= 5))
+        && (!('imageUrl' in d) || d.imageUrl is string)
+        && (!('imageStoragePath' in d) || d.imageStoragePath is string);
+    }
+
+    function isValidSlotShape(d) {
+      return d.keys().hasAll([
+          'label', 'startAt', 'totalSeats', 'bookedSeats',
+          'totalBooked', 'status'
+        ])
+        && d.keys().hasOnly([
+          'label', 'startAt', 'totalSeats', 'bookedSeats',
+          'totalBooked', 'status', 'updatedAt', 'lastBookingId'
+        ])
+        && d.label is string
+        && d.label.trim().size() > 0
+        && d.label.size() <= 60
+        && d.startAt is timestamp
+        && d.totalSeats == 47
+        && d.bookedSeats is list
+        && d.totalBooked is int
+        && d.totalBooked == d.bookedSeats.size()
+        && d.status in ['available', 'full', 'cancelled'];
+    }
+
+    // showDate is stored as the start of the show's day, so a slot must
+    // start in [showDate, showDate + 1 day). Uses the show as it will be
+    // after this write (works inside the createShow batch too).
+    function isWithinShowDay(showId, startAt) {
+      let showDate = getAfter(showPath(showId)).data.showDate;
+      return startAt >= showDate
+        && startAt < showDate + duration.value(1, 'd');
+    }
+
+    function slotPath(showId, slotId) {
+      return /databases/$(database)/documents/shows/$(showId)/slots/$(slotId);
+    }
+
+    function isAllowedSlotId(slotId) {
+      return slotId in ['slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5'];
+    }
+
+    function slotCreated(showId, slotId) {
+      return !exists(slotPath(showId, slotId))
+        && existsAfter(slotPath(showId, slotId));
+    }
+
+    function slotDeleted(showId, slotId) {
+      return exists(slotPath(showId, slotId))
+        && !existsAfter(slotPath(showId, slotId));
+    }
+
+    function exactlyOneSlotCreated(showId) {
+      return (slotCreated(showId, 'slot-1') ? 1 : 0)
+        + (slotCreated(showId, 'slot-2') ? 1 : 0)
+        + (slotCreated(showId, 'slot-3') ? 1 : 0)
+        + (slotCreated(showId, 'slot-4') ? 1 : 0)
+        + (slotCreated(showId, 'slot-5') ? 1 : 0) == 1;
+    }
+
+    function exactlyOneSlotDeleted(showId) {
+      return (slotDeleted(showId, 'slot-1') ? 1 : 0)
+        + (slotDeleted(showId, 'slot-2') ? 1 : 0)
+        + (slotDeleted(showId, 'slot-3') ? 1 : 0)
+        + (slotDeleted(showId, 'slot-4') ? 1 : 0)
+        + (slotDeleted(showId, 'slot-5') ? 1 : 0) == 1;
+    }
+
+    // The counter is metadata, not the security boundary. It may only move
+    // by one when exactly one stable slot document is created/deleted.
+    function isSlotCountIncremented(showId) {
+      let after = getAfter(showPath(showId)).data;
+      let existedBefore = exists(showPath(showId));
+      let before = existedBefore ? get(showPath(showId)).data : {};
+      return after.get('slotCount', -1) is int
+        && after.slotCount >= 1
+        && after.slotCount <= 5
+        // New show created in the same batch, or a legacy show that had no
+        // counter yet: only the range check above applies.
+        && (!existedBefore
+          || !('slotCount' in before)
+          || after.slotCount == before.slotCount + 1);
+    }
+
+    function isSlotCountChangeValid(showId) {
+      let beforeCount = resource.data.get('slotCount', 0);
+      let afterCount = request.resource.data.get('slotCount', 0);
+      return !changed('slotCount')
+        || (afterCount == beforeCount + 1 && exactlyOneSlotCreated(showId))
+        || (afterCount == beforeCount - 1 && exactlyOneSlotDeleted(showId));
+    }
+
+    function isSlotCountDecremented(showId) {
+      let before = get(showPath(showId)).data;
+      return !existsAfter(showPath(showId))
+        || (('slotCount' in before)
+          && getAfter(showPath(showId)).data.get('slotCount', -1)
+            == before.slotCount - 1
+          && exactlyOneSlotDeleted(showId));
+    }
+
+    function isVendorSlotUpdate(showId) {
+      let d = request.resource.data;
+      let r = resource.data;
+      return request.auth == null
+        && isValidSlotShape(d)
+        // Booking data and capacity are never changed by the vendor.
+        && d.diff(r).affectedKeys()
+          .hasOnly(['label', 'startAt', 'status', 'updatedAt'])
+        // startAt can change only while no seat is booked.
+        && (!changed('startAt')
+          || (r.totalBooked == 0
+            && r.bookedSeats.size() == 0
+            && isWithinShowDay(showId, d.startAt)))
+        // The vendor can only cancel a slot (stop new bookings).
+        && (!changed('status') || d.status == 'cancelled')
+        && (!changed('updatedAt') || d.updatedAt == request.time);
+    }
+
+    // ------------------------------------------------------------------
+    // Booking (Member 5)
+    //
+    // A booking is ONE transaction that creates bookings/{bookingId} AND
+    // updates the slot. Each side checks the other with get/getAfter, so
+    // neither write is accepted alone:
+    //   * the slot update must point (lastBookingId) to a NEW booking of the
+    //     same user/show/slot whose seats are exactly the added seats;
+    //   * the booking create must see the slot gain exactly its seats.
+    // ------------------------------------------------------------------
+
+    function allSeats() {
+      return [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47
+      ];
+    }
+
+    function bookingPath(bookingId) {
+      return /databases/$(database)/documents/bookings/$(bookingId);
+    }
+
+    function isValidSeatList(seats) {
+      return seats is list
+        && seats.size() > 0
+        && seats.size() <= 47
+        && seats.toSet().size() == seats.size()
+        && seats.hasOnly(allSeats());
+    }
+
+    // Booking update of a slot by a signed-in customer inside the booking
+    // transaction: seats can only be ADDED, never removed or changed.
+    function isBookingSlotUpdate(showId, slotId) {
+      let d = request.resource.data;
+      let r = resource.data;
+      let added = d.bookedSeats.toSet().difference(r.bookedSeats.toSet());
+      let booking = getAfter(bookingPath(d.lastBookingId)).data;
+      return isSignedIn()
+        && isValidSlotShape(d)
+        && d.diff(r).affectedKeys().hasOnly([
+          'bookedSeats', 'totalBooked', 'status', 'updatedAt', 'lastBookingId'
+        ])
+        && r.status != 'cancelled'
+        && get(showPath(showId)).data.status == 'active'
+        && d.bookedSeats.toSet().size() == d.bookedSeats.size()
+        && d.bookedSeats.hasOnly(allSeats())
+        && d.bookedSeats.toSet().hasAll(r.bookedSeats.toSet())
+        && added.size() > 0
+        && d.status == (d.totalBooked == 47 ? 'full' : 'available')
+        && (!changed('updatedAt') || d.updatedAt == request.time)
+        // The booking document is created in this same transaction.
+        && d.lastBookingId is string
+        && !exists(bookingPath(d.lastBookingId))
+        && booking.userId == request.auth.uid
+        && booking.showId == showId
+        && booking.slotId == slotId
+        && booking.seats.toSet() == added;
+    }
+
+    function isValidNewBooking(d) {
+      let before = get(slotPath(d.showId, d.slotId)).data;
+      let after = getAfter(slotPath(d.showId, d.slotId)).data;
+      return d.keys().hasAll([
+          'userId', 'showId', 'slotId', 'seats', 'seatCount', 'status',
+          'createdAt'
+        ])
+        && d.keys().hasOnly([
+          'userId', 'showId', 'slotId', 'seats', 'seatCount', 'status',
+          'createdAt'
+        ])
+        && d.userId == request.auth.uid
+        && d.showId is string
+        && d.slotId is string
+        && isValidSeatList(d.seats)
+        && d.seatCount == d.seats.size()
+        && d.status == 'confirmed'
+        && d.createdAt == request.time
+        && get(showPath(d.showId)).data.status == 'active'
+        && before.status != 'cancelled'
+        && !before.bookedSeats.hasAny(d.seats)
+        // The slot gains exactly these seats in the same transaction.
+        && after.bookedSeats.toSet()
+          == before.bookedSeats.toSet().union(d.seats.toSet())
+        && after.totalBooked == before.totalBooked + d.seatCount;
+    }
+
     match /shows/{showId} {
-      allow read: if resource.data.status == 'active';
-      allow create, update, delete: if false;
+      // `resource == null` lets the vendor check that a new ID is free
+      // (no data is exposed for a missing document).
+      allow get: if resource == null || resource.data.status == 'active';
+      allow list: if resource.data.status == 'active';
 
-      // Slots belonging to active shows.
+      allow create: if request.auth == null
+        && isValidShowData(request.resource.data)
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.imageBase64 is string
+        && request.resource.data.imageBase64.size() > 0
+        && request.resource.data.slotCount is int
+        && !('imageUrl' in request.resource.data)
+        && !('imageStoragePath' in request.resource.data);
+
+      allow update: if request.auth == null
+        && resource.data.status == 'active'
+        && isValidShowData(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        // active -> cancelled is the soft delete; no other transition.
+        && (!changed('status') || request.resource.data.status == 'cancelled')
+        && isSlotCountChangeValid(showId)
+        && (!changed('updatedAt')
+          || request.resource.data.updatedAt == request.time);
+
+      // Hard delete. Slots with booked seats can never be deleted (see the
+      // slot rule), so a batch that deletes a booked show fails as a whole.
+      allow delete: if request.auth == null;
+
       match /slots/{slotId} {
-        allow read: if get(
-          /databases/$(database)/documents/shows/$(showId)
-        ).data.status == 'active';
+        allow read: if get(showPath(showId)).data.status == 'active';
 
-        allow create, update, delete: if false;
+        allow create: if request.auth == null
+          && isAllowedSlotId(slotId)
+          && isValidSlotShape(request.resource.data)
+          && request.resource.data.bookedSeats.size() == 0
+          && request.resource.data.totalBooked == 0
+          && request.resource.data.status == 'available'
+          && !('updatedAt' in request.resource.data)
+          && !('lastBookingId' in request.resource.data)
+          && getAfter(showPath(showId)).data.status == 'active'
+          && isWithinShowDay(showId, request.resource.data.startAt)
+          && isSlotCountIncremented(showId);
+
+        allow update: if isVendorSlotUpdate(showId)
+          || isBookingSlotUpdate(showId, slotId);
+
+        allow delete: if request.auth == null
+          && isAllowedSlotId(slotId)
+          && resource.data.get('totalBooked', 0) == 0
+          && resource.data.get('bookedSeats', []).size() == 0
+          && isSlotCountDecremented(showId);
       }
     }
 
@@ -61,13 +360,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Booking transactions will be handled after coordination
-    // with Member 5 and validation of the booking data contract.
+    // Bookings (Member 5): created only together with the slot update in
+    // one transaction (see isValidNewBooking / isBookingSlotUpdate).
+    // No update/delete: there is no booking cancellation in this design.
+    // The vendor has no access to bookings.
     match /bookings/{bookingId} {
-      allow read: if isSignedIn()
+      // `resource == null` lets the booking transaction check that a new
+      // booking ID is free (idempotency). No data is exposed.
+      allow get: if isSignedIn()
+        && (resource == null || resource.data.userId == request.auth.uid);
+      allow list: if isSignedIn()
         && resource.data.userId == request.auth.uid;
 
-      allow create, update, delete: if false;
+      allow create: if isSignedIn()
+        && isValidNewBooking(request.resource.data);
+
+      allow update, delete: if false;
     }
 
     // Vendor notifications are not publicly readable.

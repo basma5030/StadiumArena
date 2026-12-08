@@ -104,9 +104,7 @@ Both applications use the local `stadium_shared` package.
 
 
 
-- `confirmed`
-
-- `cancelled`
+- `confirmed` (the only status: customers cannot cancel a booking in this design)
 
 
 
@@ -126,108 +124,56 @@ Both applications use the local `stadium_shared` package.
 
 ### 4.1 Show
 
-
-
 Firestore path: `shows/{showId}`
 
-
-
 | Field | Type | Requirement |
-
 |---|---|---|
+| `title` | String | Required, 1–100 chars (trimmed) |
+| `description` | String | Required, 1–2000 chars (trimmed) |
+| `imageBase64` | String | Required on create. Compressed JPEG as Base64 (no `data:` prefix), max 700 KB (716,800 chars) |
+| `showDate` | Timestamp | Required. Start of the show's day (local midnight) |
+| `status` | String | Required: `active` / `cancelled` / `completed` |
+| `createdAt` | Timestamp | Required. Set by server on create, never changes |
+| `updatedAt` | Timestamp | Optional. Server time of the last vendor edit |
+| `titleLowercase` | String | Required. `title.trim().toLowerCase()` (search) |
+| `slotCount` | Number | Number of slot documents (0–5). Maintained by `ShowService` in the same transaction as slot create/delete so rules can enforce the 5-slot limit |
 
-| `title` | String | Required |
+Notes:
 
-| `description` | String | Required |
+- Images are **not** stored in Firebase Storage (no Blaze plan). The vendor app compresses the picked image (Gallery or Camera) until the Base64 string is at most 700 KB, and `ShowService` also checks that the whole document stays below the 1 MiB Firestore limit.
+- `imageUrl` and `imageStoragePath` are **legacy** fields. They are still accepted by the rules for old demo documents, and `ShowService.updateShow` removes them on the next edit. Do not write them in new code.
+- The whole document must stay under 1 MiB (`FirestoreDocumentSize.estimate`).
 
-| `imageUrl` | String | Required |
-
-| `showDate` | Timestamp | Required |
-
-| `status` | String | Required |
-
-| `createdAt` | Timestamp | Required for new shows |
-
-| `titleLowercase` | String | Required for title search |
-
-| `imageStoragePath` | String | Optional |
-
-
-
-The `titleLowercase` value must equal the trimmed, lowercase show title.
-
-`ShowModel` currently treats `createdAt` and `titleLowercase` as optional
-when constructing or reading a model. However, new Firestore show documents
-must include the fields required by the database schema and the actual queries.
-`imageStoragePath` is optional.
-
-
-
-The `createdAt` field is used to order shows by creation date.
-
-
-
-Current shared model: `ShowModel`.
-
-
+Current shared model: `ShowModel` (`imageBase64`, `slotCount`, `updatedAt`, `copyWith`).
 
 ### 4.2 Slot
 
-
-
 Firestore path: `shows/{showId}/slots/{slotId}`
 
-
-
 | Field | Type | Requirement |
-
 |---|---|---|
-
-| `label` | String | Required |
-
-| `startAt` | Timestamp | Required |
-
-| `totalSeats` | Number | Required; must equal 47 |
-
-| `bookedSeats` | Array of integers | Required |
-
-| `totalBooked` | Number | Required |
-
-| `status` | String | Required |
-
-
+| `label` | String | Required, 1–60 chars |
+| `startAt` | Timestamp | Required. Must be on the same day as the show: `showDate <= startAt < showDate + 1 day` |
+| `totalSeats` | Number | Always 47 (cannot be changed) |
+| `bookedSeats` | Array of integers | Required. Empty on create |
+| `totalBooked` | Number | Required. 0 on create, always `bookedSeats.length` |
+| `status` | String | `available` / `full` / `cancelled` |
+| `updatedAt` | Timestamp | Optional. Server time of the last update |
+| `lastBookingId` | String | Optional. Set by the booking transaction to the new booking's ID so rules can match the slot update with its booking |
 
 Rules:
 
-
-
-- Seat numbers must be between 1 and 47.
-
-- Duplicate seat numbers are not allowed.
-
+- Seat numbers must be between 1 and 47, no duplicates.
 - `totalBooked` must equal `bookedSeats.length`.
+- A slot is `full` when all 47 seats are booked, otherwise `available` (unless `cancelled`).
+- **A show can contain no more than five slots in total** (not per day).
+- The vendor may change `label` at any time, `startAt` only while no seat is booked, and `status` only to `cancelled`. The vendor never writes `bookedSeats`, `totalBooked` or `totalSeats`.
+- `bookedSeats` / `totalBooked` / `available↔full` are written only by the booking transaction (Member 5).
+- A `cancelled` slot is not bookable and must not be offered to customers.
 
-- A slot is `full` when all 47 seats are booked.
-
-- Otherwise, a non-cancelled slot is `available`.
-
-- A show can contain no more than five slots.
-
-
-
-The parent `showId` is available from the Firestore document path; it is not currently stored as a SlotModel field.
-
-`SlotModel.fromFirestore()` currently supplies defaults when some fields are
-missing: `totalSeats` defaults to 47, `bookedSeats` to an empty list,
-`totalBooked` to 0, and `status` to an empty string. These are model-reading
-defaults only. They do not make missing or invalid stored values acceptable
-under the database schema or security rules.
-
-
+The parent `showId` comes from the document path. `SlotModel.newEmpty(...)` creates a valid new slot; `hasBookings`, `isCancelled`, `isFull` are helpers.
 
 Current shared model: `SlotModel`.
-
-
 
 ### 4.3 User
 
@@ -268,47 +214,27 @@ Current shared model: `UserModel`.
 
 ### 4.4 Booking
 
-
-
 Firestore path: `bookings/{bookingId}`
 
-
-
 | Field | Type | Requirement |
-
 |---|---|---|
-
-| `userId` | String | Required |
-
+| `userId` | String | Required. Must equal `request.auth.uid` |
 | `showId` | String | Required |
-
 | `slotId` | String | Required |
+| `seats` | Array of integers | Required. Non-empty, unique, each 1–47, sorted |
+| `seatCount` | Number | Required. Equals `seats.length` |
+| `status` | String | Always `confirmed` (no cancellation in this design) |
+| `createdAt` | Timestamp | Server time of the booking |
 
-| `seats` | Array of integers | Required |
-
-| `seatCount` | Number | Required |
-
-| `status` | String | Required |
-
-
+The document ID is the booking ID. It is generated once per "Confirm" press and reused on retries (idempotency): a retry with the same ID returns the existing booking instead of booking twice.
 
 Rules:
 
+- A booking is created **only** inside `BookingService.bookSeats`, in the same transaction that adds its seats to the slot (`bookedSeats`, `totalBooked`, `status`, `lastBookingId`, `updatedAt`).
+- Customers can read only their own bookings. No update or delete.
+- The vendor never reads `bookings`; booked seats come from the slot document.
 
-
-- At least one seat must be booked.
-
-- Seat numbers must be unique and between 1 and 47.
-
-- `seatCount` must equal `seats.length`.
-
-- Booking status must be `confirmed` or `cancelled`.
-
-
-
-The final booking implementation and any additional fields must be coordinated with Member 5 before integration.
-
-
+Shared model: `BookingModel` (`fromFirestore`, `toFirestore`, `validateSeats`, `isValid`).
 
 ### 4.5 Notification
 
@@ -392,35 +318,53 @@ Device registration and authorization are not enabled in the current security ru
 
 ### 5.1 ShowService
 
-
-
 Location: `stadium_shared/lib/services/show_service.dart`
 
+| Method | Return type | Used by | Notes |
+|---|---|---|---|
+| `watchActiveShows()` | `Stream<List<ShowModel>>` | both | `status == active`, newest `createdAt` first. Invalid documents are skipped, not fatal |
+| `searchShows(query, {limit = 20})` | `Future<List<ShowModel>>` | customer | Prefix search on `titleLowercase` (`trim().toLowerCase()`), active shows only. Empty query → `[]` |
+| `getShow(showId)` | `Future<ShowModel?>` | both | |
+| `watchSlots(showId)` | `Stream<List<SlotModel>>` | both | Ordered by `startAt`. Invalid documents are skipped |
+| `newShowId()` / `newSlotId(showId)` | `String` | vendor | Random Firestore IDs |
+| `createShow({show, slots = const []})` | `Future<void>` | vendor | Transaction. Rejects an existing ID (never overwrites). 0–5 slots, image required |
+| `updateShow(show)` | `Future<void>` | vendor | Title, description, image, date. Keeps `createdAt`/`status`/`slotCount`. A date change moves all slots to the new day; refused if any seat is booked |
+| `deleteShow(showId)` | `Future<ShowDeletionResult>` | vendor | `deleted` (no booked seats: show + slots removed) or `cancelled` (soft delete: show + slots → `cancelled`, bookings kept) |
+| `addSlot({showId, slot})` | `Future<void>` | vendor | Transaction. Max 5 per show, ID must be new, `startAt` on show day, slot must start empty with 47 seats |
+| `updateSlot({showId, slot})` | `Future<void>` | vendor | Writes only `label` and (if nothing booked) `startAt` |
+| `deleteSlot({showId, slotId})` | `Future<void>` | vendor | Only when no seat is booked |
+| `cancelSlot({showId, slotId})` | `Future<void>` | vendor | Status → `cancelled`, keeps seats & bookings |
 
+Errors: business-rule violations throw `ShowServiceException(code, message)` with `code` from `ShowServiceError` (`notFound`, `alreadyExists`, `invalidData`, `showNotActive`, `slotLimitReached`, `slotOutsideShowDate`, `slotHasBookings`, `slotCancelled`, `imageRequired`, `imageTooLarge`, `documentTooLarge`, `tooManyWrites`). `message` is user-readable. Firestore errors (`FirebaseException`) are passed through.
 
-Currently implemented:
+The vendor side never reads the `bookings` collection; deletion decisions use `bookedSeats` / `totalBooked` on the slot documents.
 
+### 5.1b BookingService
 
+Location: `stadium_shared/lib/services/booking_service.dart`
 
-| Method | Return type | Purpose |
-
+| Method | Return type | Notes |
 |---|---|---|
+| `newBookingId()` | `String` | Generate once per Confirm press |
+| `bookSeats({showId, slotId, userId, seats, bookingId})` | `Future<BookingModel>` | One `runTransaction`: reads booking/show/slot, checks seats, creates the booking and updates the slot together |
+| `watchSlot(showId, slotId)` | `Stream<SlotModel>` | Live seats for `SeatGrid`. Missing slot → `BookingException(slotNotFound)` error |
 
-| `watchActiveShows()` | `Stream<List<ShowModel>>` | Listen to active shows ordered by creation date |
+Errors (nothing is written in any of them):
 
-| `getShow(showId)` | `Future<ShowModel?>` | Retrieve one show |
+- `SeatsTakenException(takenSeats)` — a requested seat is already booked (e.g. lost a concurrent race).
+- `BookingException(code, message)` — `invalidSeats`, `notSignedIn`, `showNotActive`, `slotNotFound`, `slotCancelled`, `slotFull`, `bookingIdConflict`.
 
-| `watchSlots(showId)` | `Stream<List<SlotModel>>` | Listen to a show's slots ordered by start time |
+There is no `watchBookings` for the vendor.
 
+### 5.1c SeatGrid
 
+Location: `stadium_shared/lib/widgets/seat_grid.dart` (owner: Member 4; basic version added with booking)
 
-The currently implemented method names above are the shared API names. Any additional methods must be coordinated with the team before implementation.
+`SeatGrid({required bookedSeats, selectedSeats, onSeatTap, readOnly = false, enabled = true})` — 47 seats, white = available, grey = booked, green = selected. Booked seats and `readOnly` grids ignore taps. Never reads Firestore. `SeatLegend` shows the colour key.
 
+### 5.1d BookingScreen (customer app)
 
-
-
-
-
+`BookingScreen({required showId, required slotId, showTitle, slotLabel})` in `customer_app/lib/booking/booking_screen.dart`. Member 3 opens it from Show Details after the customer picks a slot. Uses the signed-in Firebase user.
 
 ### 5.2 AuthService
 
@@ -468,7 +412,7 @@ The currently implemented method and property names above are the shared authent
 
 | Member 1 | Firebase foundation, Firestore schema, shared models and services, Customer authentication, security rules, and final integration |
 
-| Member 2 | Vendor show and slot management, including adding and deleting shows |
+| Member 2 | Vendor app: show and slot CRUD (add/edit/delete), images (Gallery/Camera → Base64), ShowService CRUD/search, shows/slots security rules |
 
 | Member 3 | Customer show browsing, search, show details, and vendor notification integration |
 
@@ -488,25 +432,21 @@ Members should use the shared contracts and coordinate any proposed changes befo
 
 ## 7. Security and Integration Rules
 
-
-
 1\. Firebase Admin SDK credentials must never be included in Flutter applications or committed to Git.
 
-2\. Customers may read active shows and their slots.
+2\. Customers may read active shows and the slots of active shows.
 
 3\. Customers may access only their own user profile.
 
-4\. Current Firestore rules block direct client writes to shows, slots, bookings, notifications, and vendor devices.
+4\. **Vendor writes on `shows` and `slots` are allowed without Authentication** (project decision: no vendor login). The rules validate field names, types, limits (47 seats, max 5 slots via `slotCount`, slot inside the show day, image ≤ 700 KB, immutable `createdAt`, no vendor changes to booking fields, no deletion of a slot with booked seats).
 
-5\. Vendor show management and private notification delivery require a trusted backend.
+5\. **Known risk:** Security Rules cannot know a request comes from the Vendor app. Anyone with the project configuration could write *well-formed* show/slot data. This is a documented trade-off for the course project, not a production design; the README must not describe it as secure.
 
-6\. No public write permissions should be introduced to bypass authentication.
+6\. The vendor has no read access to `bookings`.
 
-7\. No vendor login or device authorization mechanism is assumed by this contract.
+7\. Bookings: a signed-in customer can create a booking only together with the matching slot update in one transaction. Rules check each side against the other (`getAfter`): the booking's seats must be free before and exactly added to the slot after; the slot update must point (`lastBookingId`) to a new booking of the same user. Customers cannot remove seats, reduce `totalBooked`, or change `label`/`startAt`/`totalSeats`. Bookings cannot be updated or deleted.
 
-8\. Firestore rules must not be deployed until the final booking and backend security design has been reviewed and tested.
-
-
+8\. Rules must be tested on the Firestore Emulator (port 8085) and must not be deployed to production before Member 1 and the project owner approve.
 
 ---
 
@@ -548,13 +488,13 @@ The following items require coordination before final integration:
 
 
 
-- Confirm the final booking document fields with Member 5.
+- ~~Confirm the final booking document fields with Member 5.~~ Done (section 4.4).
 
 - Confirm the notification recipient and trusted delivery mechanism.
 
-- Confirm the trusted backend approach for Vendor show management.
+- ~~Confirm the trusted backend approach for Vendor show management.~~ Decided: vendor writes without Auth, shape-validated by rules (see section 7).
 
-- Confirm image storage implementation without enabling paid Firebase services without approval.
+- ~~Confirm image storage implementation without enabling paid Firebase services without approval.~~ Decided: compressed Base64 in `imageBase64`, max 700 KB, no Storage.
 
 - Confirm required Firestore indexes against the actual application queries.
 

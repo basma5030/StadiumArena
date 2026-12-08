@@ -1,0 +1,51 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:stadium_shared/stadium_shared.dart';
+
+Color seatColor(WidgetTester tester, int seat) =>
+    tester.widget<Material>(find.byKey(ValueKey('seat-$seat'))).color!;
+
+Future<void> pumpGrid(WidgetTester tester, Widget grid) =>
+    tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: grid))));
+
+void main() {
+  testWidgets('shows 47 seats with the right colors', (tester) async {
+    await pumpGrid(
+      tester,
+      const SeatGrid(bookedSeats: [1, 2], selectedSeats: {5}),
+    );
+
+    for (var seat = 1; seat <= 47; seat++) {
+      expect(find.byKey(ValueKey('seat-$seat')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('seat-48')), findsNothing);
+    expect(seatColor(tester, 1), SeatGrid.bookedColor);
+    expect(seatColor(tester, 5), SeatGrid.selectedColor);
+    expect(seatColor(tester, 10), SeatGrid.availableColor);
+  });
+
+  testWidgets('booked seats cannot be tapped', (tester) async {
+    final tapped = <int>[];
+    await pumpGrid(
+      tester,
+      SeatGrid(bookedSeats: const [3], onSeatTap: tapped.add),
+    );
+
+    await tester.tap(find.text('3'));
+    await tester.tap(find.text('4'));
+
+    expect(tapped, [4]);
+  });
+
+  testWidgets('readOnly grid ignores taps', (tester) async {
+    final tapped = <int>[];
+    await pumpGrid(
+      tester,
+      SeatGrid(bookedSeats: const [], onSeatTap: tapped.add, readOnly: true),
+    );
+
+    await tester.tap(find.text('4'));
+
+    expect(tapped, isEmpty);
+  });
+}
