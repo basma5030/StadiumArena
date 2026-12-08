@@ -11,7 +11,7 @@ void main() {
         id: 'show-1',
         title: 'Test Match',
         description: 'Test description',
-        imageUrl: '',
+        imageBase64: '',
         showDate: date,
         status: ShowStatus.active,
       );
@@ -29,7 +29,7 @@ void main() {
         id: 'show-1',
         title: 'Test Match',
         description: 'Test description',
-        imageUrl: '',
+        imageBase64: '',
         showDate: date,
         status: ShowStatus.active,
         createdAt: date,

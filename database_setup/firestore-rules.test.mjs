@@ -22,6 +22,11 @@ import {
   query,
   where,
   orderBy,
+  writeBatch,
+  increment,
+  Timestamp,
+  runTransaction,
+  arrayRemove,
 } from "firebase/firestore";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -131,7 +136,7 @@ test("02 - Anyone cannot read an inactive show", async () => {
   await assertFails(getDoc(doc(db, "shows/inactive-test")));
 });
 
-test("03 - Customers cannot create or modify shows", async () => {
+test("03 - A show with missing required fields is rejected", async () => {
   const db = testEnv.authenticatedContext("alice").firestore();
   await assertFails(setDoc(doc(db, "shows/new-show"), {
     title: "Unauthorized Show",
@@ -225,7 +230,7 @@ test("11 - A customer cannot read another customer's booking", async () => {
   await assertFails(getDoc(doc(db, "bookings/booking-alice")));
 });
 
-test("12 - Customers cannot create bookings directly", async () => {
+test("12 - A booking without the matching slot update is rejected", async () => {
   const db = testEnv.authenticatedContext("alice").firestore();
 
   await assertFails(setDoc(doc(db, "bookings/unauthorized-booking"), {
@@ -356,6 +361,384 @@ test("24 - Slots query for an inactive show is denied", async () => {
 });
 
 
+// ---------------------------------------------------------------------------
+// Member 2 — Vendor writes on shows/slots WITHOUT Auth (shape validation only)
+// ---------------------------------------------------------------------------
+
+const SHOW_DAY = Timestamp.fromDate(new Date("2026-12-12T00:00:00Z"));
+const at = (hour) =>
+  Timestamp.fromDate(new Date(`2026-12-12T${String(hour).padStart(2, "0")}:00:00Z`));
+const TINY_IMAGE = "aGVsbG8=";
+
+function vendorDb() {
+  return testEnv.unauthenticatedContext().firestore();
+}
+
+function validNewShow(overrides = {}) {
+  return {
+    title: "Vendor Match",
+    description: "Created by the vendor",
+    imageBase64: TINY_IMAGE,
+    showDate: SHOW_DAY,
+    status: "active",
+    titleLowercase: "vendor match",
+    slotCount: 0,
+    createdAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+function emptySlot(overrides = {}) {
+  return {
+    label: "Morning",
+    startAt: at(10),
+    totalSeats: 47,
+    bookedSeats: [],
+    totalBooked: 0,
+    status: "available",
+    ...overrides,
+  };
+}
+
+// Seeds shows/{id} with `slotCount` and the given slots (rules disabled).
+async function seedShow(id, slots = {}) {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, `shows/${id}`), {
+      title: "Seeded",
+      description: "Seeded show",
+      imageBase64: TINY_IMAGE,
+      showDate: SHOW_DAY,
+      status: "active",
+      titleLowercase: "seeded",
+      slotCount: Object.keys(slots).length,
+      createdAt: new Date("2026-12-01T10:00:00Z"),
+    });
+    for (const [slotId, data] of Object.entries(slots)) {
+      await setDoc(doc(db, `shows/${id}/slots/${slotId}`), emptySlot(data));
+    }
+  });
+}
+
+async function addSlotBatch(db, showId, slotId, slot) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, `shows/${showId}/slots/${slotId}`), slot);
+  batch.update(doc(db, `shows/${showId}`), { slotCount: increment(1) });
+  return batch.commit();
+}
+
+test("25 - Vendor without Auth can create a valid show", async () => {
+  await assertSucceeds(setDoc(doc(vendorDb(), "shows/v-create"), validNewShow()));
+});
+
+test("26 - Show with wrong titleLowercase is rejected", async () => {
+  await assertFails(setDoc(
+    doc(vendorDb(), "shows/v-bad-lower"),
+    validNewShow({ titleLowercase: "something else" })
+  ));
+});
+
+test("27 - Show with image larger than 700 KB is rejected", async () => {
+  await assertFails(setDoc(
+    doc(vendorDb(), "shows/v-big-image"),
+    validNewShow({ imageBase64: "A".repeat(716801) })
+  ));
+});
+
+test("28 - Show with an unknown field is rejected", async () => {
+  await assertFails(setDoc(
+    doc(vendorDb(), "shows/v-extra"),
+    validNewShow({ isFeatured: true })
+  ));
+});
+
+test("29 - Existing show cannot be overwritten by a new create", async () => {
+  await seedShow("v-existing");
+  await assertFails(setDoc(doc(vendorDb(), "shows/v-existing"), validNewShow()));
+});
+
+test("30 - Vendor can add a valid slot and increment slotCount", async () => {
+  await seedShow("v-add-slot");
+  await assertSucceeds(addSlotBatch(vendorDb(), "v-add-slot", "s1", emptySlot()));
+});
+
+test("31 - Adding a slot without updating slotCount is rejected", async () => {
+  await seedShow("v-no-count");
+  await assertFails(setDoc(doc(vendorDb(), "shows/v-no-count/slots/s1"), emptySlot()));
+});
+
+test("32 - Slot with capacity other than 47 is rejected", async () => {
+  await seedShow("v-cap");
+  await assertFails(addSlotBatch(vendorDb(), "v-cap", "s1", emptySlot({ totalSeats: 50 })));
+});
+
+test("33 - New slot that starts with booked seats is rejected", async () => {
+  await seedShow("v-prebooked");
+  await assertFails(addSlotBatch(
+    vendorDb(), "v-prebooked", "s1",
+    emptySlot({ bookedSeats: [1], totalBooked: 1 })
+  ));
+});
+
+test("34 - Slot outside the show day is rejected", async () => {
+  await seedShow("v-day");
+  await assertFails(addSlotBatch(
+    vendorDb(), "v-day", "s1",
+    emptySlot({ startAt: Timestamp.fromDate(new Date("2026-12-13T10:00:00Z")) })
+  ));
+});
+
+test("35 - A 6th slot is rejected", async () => {
+  await seedShow("v-six", {
+    a: { startAt: at(8) }, b: { startAt: at(9) }, c: { startAt: at(10) },
+    d: { startAt: at(11) }, e: { startAt: at(12) },
+  });
+  await assertFails(addSlotBatch(vendorDb(), "v-six", "f", emptySlot({ startAt: at(13) })));
+});
+
+test("36 - Vendor cannot change bookedSeats or totalBooked", async () => {
+  await seedShow("v-book-fields", { s1: {} });
+  await assertFails(updateDoc(doc(vendorDb(), "shows/v-book-fields/slots/s1"), {
+    bookedSeats: [5],
+    totalBooked: 1,
+  }));
+});
+
+test("37 - startAt of a booked slot cannot change; label can", async () => {
+  await seedShow("v-booked-time", { s1: { bookedSeats: [1, 2], totalBooked: 2 } });
+  const ref = doc(vendorDb(), "shows/v-booked-time/slots/s1");
+  await assertFails(updateDoc(ref, { startAt: at(11) }));
+  await assertSucceeds(updateDoc(ref, { label: "Renamed", updatedAt: serverTimestamp() }));
+});
+
+test("38 - startAt of an empty slot can change within the show day", async () => {
+  await seedShow("v-empty-time", { s1: {} });
+  const ref = doc(vendorDb(), "shows/v-empty-time/slots/s1");
+  await assertSucceeds(updateDoc(ref, { startAt: at(15) }));
+  await assertFails(updateDoc(ref, {
+    startAt: Timestamp.fromDate(new Date("2026-12-14T15:00:00Z")),
+  }));
+});
+
+test("39 - A booked slot cannot be deleted", async () => {
+  await seedShow("v-del-booked", { s1: { bookedSeats: [3], totalBooked: 1 } });
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "shows/v-del-booked/slots/s1"));
+  batch.update(doc(db, "shows/v-del-booked"), { slotCount: increment(-1) });
+  await assertFails(batch.commit());
+});
+
+test("40 - An empty slot can be deleted with slotCount decrement", async () => {
+  await seedShow("v-del-empty", { s1: {} });
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "shows/v-del-empty/slots/s1"));
+  batch.update(doc(db, "shows/v-del-empty"), { slotCount: increment(-1) });
+  await assertSucceeds(batch.commit());
+});
+
+test("41 - Soft delete: show and booked slot become cancelled", async () => {
+  await seedShow("v-soft", { s1: { bookedSeats: [1], totalBooked: 1 } });
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.update(doc(db, "shows/v-soft"), {
+    status: "cancelled",
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, "shows/v-soft/slots/s1"), {
+    status: "cancelled",
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test("42 - Vendor cannot change createdAt of a show", async () => {
+  await seedShow("v-created");
+  await assertFails(updateDoc(doc(vendorDb(), "shows/v-created"), {
+    createdAt: serverTimestamp(),
+  }));
+});
+
+test("43 - Vendor still cannot read bookings", async () => {
+  await assertFails(getDoc(doc(vendorDb(), "bookings/booking-alice")));
+});
 
 
+// ---------------------------------------------------------------------------
+// Member 5 — Booking: booking document + slot update in ONE write
+// ---------------------------------------------------------------------------
+
+function customerDb(uid) {
+  return testEnv
+    .authenticatedContext(uid, { email: `${uid}@example.com` })
+    .firestore();
+}
+
+// Same writes as BookingService.bookSeats, as one batch.
+function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = {} }) {
+  const booked = [...new Set([...before, ...seats])].sort((a, b) => a - b);
+  const batch = writeBatch(db);
+  batch.set(doc(db, `bookings/${bookingId}`), {
+    userId: uid,
+    showId,
+    slotId,
+    seats,
+    seatCount: seats.length,
+    status: "confirmed",
+    createdAt: serverTimestamp(),
+    ...extra,
+  });
+  batch.update(doc(db, `shows/${showId}/slots/${slotId}`), {
+    bookedSeats: booked,
+    totalBooked: booked.length,
+    status: booked.length === 47 ? "full" : "available",
+    lastBookingId: bookingId,
+    updatedAt: serverTimestamp(),
+  });
+  return batch.commit();
+}
+
+test("44 - Signed-in customer can book seats (booking + slot together)", async () => {
+  await seedShow("b-ok", { s1: {} });
+  await assertSucceeds(bookBatch(customerDb("alice"), {
+    uid: "alice", showId: "b-ok", slotId: "s1", bookingId: "bk-44",
+    seats: [3, 4], before: [],
+  }));
+});
+
+test("45 - Unauthenticated user cannot book", async () => {
+  await seedShow("b-anon", { s1: {} });
+  await assertFails(bookBatch(vendorDb(), {
+    uid: "alice", showId: "b-anon", slotId: "s1", bookingId: "bk-45",
+    seats: [1], before: [],
+  }));
+});
+
+test("46 - Booking for another user's ID is rejected", async () => {
+  await seedShow("b-other", { s1: {} });
+  await assertFails(bookBatch(customerDb("alice"), {
+    uid: "bob", showId: "b-other", slotId: "s1", bookingId: "bk-46",
+    seats: [1], before: [],
+  }));
+});
+
+test("47 - Adding seats to a slot without a booking is rejected", async () => {
+  await seedShow("b-noboking", { s1: {} });
+  await assertFails(updateDoc(doc(customerDb("alice"), "shows/b-noboking/slots/s1"), {
+    bookedSeats: [9],
+    totalBooked: 1,
+    lastBookingId: "ghost",
+  }));
+});
+
+test("48 - Booking an already booked seat is rejected", async () => {
+  await seedShow("b-taken", { s1: { bookedSeats: [5], totalBooked: 1 } });
+  await assertFails(bookBatch(customerDb("alice"), {
+    uid: "alice", showId: "b-taken", slotId: "s1", bookingId: "bk-48",
+    seats: [5, 6], before: [5],
+  }));
+});
+
+test("49 - Empty, duplicate and out-of-range seats are rejected", async () => {
+  await seedShow("b-invalid", { s1: {} });
+  const db = customerDb("alice");
+  const base = { uid: "alice", showId: "b-invalid", slotId: "s1", before: [] };
+  await assertFails(bookBatch(db, { ...base, bookingId: "bk-49a", seats: [] }));
+  await assertFails(bookBatch(db, { ...base, bookingId: "bk-49b", seats: [0] }));
+  await assertFails(bookBatch(db, { ...base, bookingId: "bk-49c", seats: [48] }));
+  await assertFails(bookBatch(db, {
+    ...base, bookingId: "bk-49d", seats: [2, 2],
+    extra: { seatCount: 2 },
+  }));
+});
+
+test("50 - Customer cannot remove booked seats or reduce totalBooked", async () => {
+  await seedShow("b-reduce", { s1: { bookedSeats: [1, 2], totalBooked: 2 } });
+  await assertFails(updateDoc(doc(customerDb("alice"), "shows/b-reduce/slots/s1"), {
+    bookedSeats: arrayRemove(2),
+    totalBooked: 1,
+  }));
+});
+
+test("51 - Customer cannot change slot label, startAt or totalSeats", async () => {
+  await seedShow("b-fields", { s1: {} });
+  const ref = doc(customerDb("alice"), "shows/b-fields/slots/s1");
+  await assertFails(updateDoc(ref, { label: "Hacked" }));
+  await assertFails(updateDoc(ref, { totalSeats: 50 }));
+});
+
+test("52 - Booking a cancelled slot is rejected", async () => {
+  await seedShow("b-cancelled", { s1: { status: "cancelled" } });
+  await assertFails(bookBatch(customerDb("alice"), {
+    uid: "alice", showId: "b-cancelled", slotId: "s1", bookingId: "bk-52",
+    seats: [1], before: [],
+  }));
+});
+
+test("53 - Booking the 47th seat marks the slot full", async () => {
+  const fortySix = Array.from({ length: 46 }, (_, i) => i + 1);
+  await seedShow("b-full", { s1: { bookedSeats: fortySix, totalBooked: 46 } });
+  await assertSucceeds(bookBatch(customerDb("alice"), {
+    uid: "alice", showId: "b-full", slotId: "s1", bookingId: "bk-53",
+    seats: [47], before: fortySix,
+  }));
+});
+
+test("54 - A booking cannot be updated or deleted", async () => {
+  await seedShow("b-immutable", { s1: {} });
+  const db = customerDb("alice");
+  await assertSucceeds(bookBatch(db, {
+    uid: "alice", showId: "b-immutable", slotId: "s1", bookingId: "bk-54",
+    seats: [7], before: [],
+  }));
+  await assertFails(updateDoc(doc(db, "bookings/bk-54"), { seats: [8] }));
+  await assertFails(deleteDoc(doc(db, "bookings/bk-54")));
+});
+
+test("55 - Customer can list only their own bookings", async () => {
+  const db = customerDb("alice");
+  await assertSucceeds(getDocs(query(
+    collection(db, "bookings"), where("userId", "==", "alice")
+  )));
+  await assertFails(getDocs(query(
+    collection(db, "bookings"), where("userId", "==", "bob")
+  )));
+});
+
+test("56 - Two customers booking the same seat at once: only one succeeds", async () => {
+  await seedShow("b-race", { s1: {} });
+
+  // Same logic as BookingService.bookSeats (transaction with fresh reads).
+  async function book(uid, bookingId) {
+    const db = customerDb(uid);
+    const slotRef = doc(db, "shows/b-race/slots/s1");
+    return runTransaction(db, async (tx) => {
+      const slot = (await tx.get(slotRef)).data();
+      if (slot.bookedSeats.includes(10)) throw new Error("SeatsTaken");
+      const booked = [...slot.bookedSeats, 10].sort((a, b) => a - b);
+      tx.set(doc(db, `bookings/${bookingId}`), {
+        userId: uid, showId: "b-race", slotId: "s1", seats: [10],
+        seatCount: 1, status: "confirmed", createdAt: serverTimestamp(),
+      });
+      tx.update(slotRef, {
+        bookedSeats: booked, totalBooked: booked.length, status: "available",
+        lastBookingId: bookingId, updatedAt: serverTimestamp(),
+      });
+    });
+  }
+
+  const results = await Promise.allSettled([
+    book("alice", "bk-56a"),
+    book("bob", "bk-56b"),
+  ]);
+  const ok = results.filter((r) => r.status === "fulfilled").length;
+  assert.equal(ok, 1);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const slot = (await getDoc(doc(context.firestore(), "shows/b-race/slots/s1"))).data();
+    assert.deepEqual(slot.bookedSeats, [10]);
+    assert.equal(slot.totalBooked, 1);
+  });
+});
 

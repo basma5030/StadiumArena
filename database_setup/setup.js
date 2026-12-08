@@ -82,7 +82,8 @@ async function createDemoShow(show) {
     transaction.create(showRef, {
       title: show.title,
       description: show.description,
-      imageUrl: "",
+      imageBase64: "",
+      slotCount: show.slots.length,
       showDate: new Date(`${show.date}T00:00:00+02:00`),
       status: "active",
       titleLowercase: show.title.trim().toLowerCase(),
