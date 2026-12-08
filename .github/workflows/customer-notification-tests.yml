@@ -1,0 +1,33 @@
+name: Customer Flutter Tests
+
+on:
+  push:
+    branches:
+      - feature/push-notifications-center
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  customer-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: customer_app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze customer app
+        run: flutter analyze --no-fatal-infos
+      - name: Run customer tests
+        run: flutter test
+      - name: Build Customer Android APK
+        run: flutter build apk --debug

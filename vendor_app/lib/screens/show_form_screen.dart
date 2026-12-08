@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../services/show_image_service.dart';
+import 'camera_capture_screen.dart';
 import '../state/shows_controller.dart';
 import '../utils/ui_helpers.dart';
 import '../widgets/show_image.dart';
@@ -68,9 +71,24 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
       _imageError = null;
     });
     try {
-      final encoded = await context.read<ShowImageService>().pickImage(source);
+      String? encoded;
+      if (Platform.isWindows && source == ImageSource.camera) {
+        final photo = await Navigator.of(context).push<dynamic>(
+          MaterialPageRoute(
+            builder: (_) => const CameraCaptureScreen(),
+          ),
+        );
+        if (photo != null) {
+          encoded = compressImageToBase64(await photo.readAsBytes());
+        }
+      } else {
+        encoded = await context.read<ShowImageService>().pickImage(source);
+      }
       if (!mounted) return;
-      if (encoded != null) setState(() => _imageBase64 = encoded);
+      final selectedImage = encoded;
+      if (selectedImage != null) {
+        setState(() => _imageBase64 = selectedImage);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _imageError = friendlyError(error));

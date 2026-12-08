@@ -1,10 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'firebase_options.dart';
+import 'screens/customer_notification_details_screen.dart';
+import 'screens/show_details_screen.dart';
 import 'screens/shows_list_screen.dart';
+import 'services/customer_notification_service.dart';
 import 'services/auth_service.dart';
 import 'services/mock_show_service.dart';
 
@@ -27,6 +31,8 @@ const String _firebaseEmulatorHost = String.fromEnvironment(
   defaultValue: '10.0.2.2',
 );
 
+final GlobalKey<NavigatorState> customerNavigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -39,15 +45,55 @@ Future<void> main() async {
     );
   }
 
-  runApp(const MyApp());
+  FirebaseMessaging.onBackgroundMessage(
+    customerFirebaseMessagingBackgroundHandler,
+  );
+  final notificationService = CustomerNotificationService();
+  final notificationInitialization = notificationService
+      .initialize(onTap: _openCustomerNotification)
+      .catchError((Object error) {
+        debugPrint('Customer push notifications unavailable: $error');
+      });
+
+  runApp(MyApp(notificationService: notificationService));
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    await notificationInitialization;
+    await notificationService.handleInitialMessage();
+  });
+}
+
+void _openCustomerNotification(Map<String, dynamic> data) {
+  final navigator = customerNavigatorKey.currentState;
+  if (navigator == null) return;
+  final route = data['route']?.toString() ?? '';
+  final showId = data['showId']?.toString() ?? '';
+  if (route == 'show_details' && showId.isNotEmpty) {
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShowDetailsScreen(showId: showId),
+      ),
+    );
+    return;
+  }
+  navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => CustomerNotificationDetailsScreen(
+        title: data['title']?.toString() ?? 'Stadium Arena',
+        body: data['body']?.toString() ?? 'You have a show update.',
+      ),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, required this.notificationService});
+
+  final CustomerNotificationService notificationService;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: customerNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Stadium Arena',
       theme: ThemeData(useMaterial3: true),
@@ -55,6 +101,7 @@ class MyApp extends StatelessWidget {
         authService: AuthService(),
         showService: _useMockData ? MockShowService() : null,
         enableBooking: !_useMockData,
+        notificationService: notificationService,
       ),
     );
   }

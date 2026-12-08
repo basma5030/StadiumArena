@@ -358,6 +358,29 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
 
       allow delete: if false;
+
+      // Customer notification inbox and per-installation FCM tokens.
+      match /notifications/{notificationId} {
+        allow read: if isOwner(userId);
+        allow create, delete: if false;
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['isRead'])
+          && request.resource.data.isRead is bool;
+      }
+
+      match /devices/{deviceId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly([
+            'token', 'platform', 'updatedAt'
+          ])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 20
+          && request.resource.data.platform in ['android', 'ios']
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(userId);
+      }
     }
 
     // Bookings (Member 5): created only together with the slot update in
@@ -378,15 +401,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Vendor notifications are not publicly readable.
-    match /notifications/{notificationId} {
-      allow read, write: if false;
-    }
-
-    // No device authorization or public device registration.
+    // Vendor has no authenticated role in the current product design.
+    // Do not expose vendor inbox or device registration to arbitrary
+    // anonymous accounts. Provisioning must be performed by trusted admin
+    // tooling until a vendor identity/pairing flow is approved.
     match /vendorDevices/{deviceId} {
       allow read, write: if false;
     }
+
+    match /vendorNotifications/{notificationId} {
+      allow read, write: if false;
+    }
+
   }
 }
 

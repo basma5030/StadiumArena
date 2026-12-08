@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
+import '../notifications/vendor_notification_service.dart';
 import '../state/shows_controller.dart';
 import '../utils/ui_helpers.dart';
 import '../widgets/show_image.dart';
 import '../widgets/state_views.dart';
 import 'show_details_screen.dart';
 import 'show_form_screen.dart';
+import 'vendor_notifications_screen.dart';
 
 /// Home of the vendor app (no login): the list of current shows.
 class ShowsListScreen extends StatelessWidget {
@@ -28,6 +30,7 @@ class ShowsListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<ShowsController>();
+    final notifications = context.watch<VendorNotificationService>();
 
     final Widget body;
     switch (controller.status) {
@@ -48,7 +51,24 @@ class ShowsListScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My shows')),
+      appBar: AppBar(
+        title: const Text('My shows'),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const VendorNotificationsScreen(),
+              ),
+            ),
+            icon: Badge(
+              isLabelVisible: notifications.unreadCount > 0,
+              label: Text('${notifications.unreadCount}'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
+        ],
+      ),
       body: body,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _addShow(context),

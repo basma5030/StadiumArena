@@ -9,6 +9,7 @@ import '../widgets/show_image.dart';
 import '../widgets/state_views.dart';
 import 'show_form_screen.dart';
 import 'slot_form_dialog.dart';
+import 'slot_seats_screen.dart';
 
 /// Show information + slot management (add / edit / delete / cancel).
 class ShowDetailsScreen extends StatelessWidget {
@@ -148,6 +149,18 @@ class _ShowDetailsViewState extends State<_ShowDetailsView> {
     await _run(() => slots.cancelSlot(slot.id), 'Slot cancelled.');
   }
 
+  void _openSlotSeats(ShowModel show, SlotModel slot) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SlotSeatsScreen(
+          showId: show.id,
+          showTitle: show.title,
+          slotId: slot.id,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shows = context.watch<ShowsController>();
@@ -222,6 +235,7 @@ class _ShowDetailsViewState extends State<_ShowDetailsView> {
               _SlotsSection(
                 controller: slotsController,
                 busy: _busy,
+                onOpen: (slot) => _openSlotSeats(show, slot),
                 onEdit: (slot) => _editSlot(show, slot),
                 onDelete: _deleteSlot,
                 onCancel: _cancelSlot,
@@ -245,6 +259,7 @@ class _SlotsSection extends StatelessWidget {
   const _SlotsSection({
     required this.controller,
     required this.busy,
+    required this.onOpen,
     required this.onEdit,
     required this.onDelete,
     required this.onCancel,
@@ -252,6 +267,7 @@ class _SlotsSection extends StatelessWidget {
 
   final SlotsController controller;
   final bool busy;
+  final ValueChanged<SlotModel> onOpen;
   final ValueChanged<SlotModel> onEdit;
   final ValueChanged<SlotModel> onDelete;
   final ValueChanged<SlotModel> onCancel;
@@ -301,6 +317,7 @@ class _SlotsSection extends StatelessWidget {
             _SlotTile(
               slot: slot,
               enabled: !busy,
+              onOpen: () => onOpen(slot),
               onEdit: () => onEdit(slot),
               onDelete: () => onDelete(slot),
               onCancel: () => onCancel(slot),
@@ -316,6 +333,7 @@ class _SlotTile extends StatelessWidget {
   const _SlotTile({
     required this.slot,
     required this.enabled,
+    required this.onOpen,
     required this.onEdit,
     required this.onDelete,
     required this.onCancel,
@@ -323,6 +341,7 @@ class _SlotTile extends StatelessWidget {
 
   final SlotModel slot;
   final bool enabled;
+  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onCancel;
@@ -340,6 +359,8 @@ class _SlotTile extends StatelessWidget {
 
     return Card(
       child: ListTile(
+        enabled: enabled,
+        onTap: enabled ? onOpen : null,
         leading: const Icon(Icons.schedule),
         title: Text('${formatTime(context, slot.startAt)}  ·  ${slot.label}'),
         subtitle: Column(
