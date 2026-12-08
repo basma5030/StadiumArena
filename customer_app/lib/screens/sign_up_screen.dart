@@ -177,9 +177,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       prefixIcon: Icon(Icons.lock_reset),
                       border: OutlineInputBorder(),
                     ),
-                    validator: (value) => value != _passwordController.text
-                        ? 'Passwords do not match.'
-                        : null,
+                    validator: (value) {
+                      if ((value ?? '').isEmpty) {
+                        return 'Please confirm your password.';
+                      }
+                      if (value != _passwordController.text) {
+                        return 'Passwords do not match.';
+                      }
+                      return null;
+                    },
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
