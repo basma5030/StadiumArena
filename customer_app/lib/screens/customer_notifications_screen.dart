@@ -6,14 +6,17 @@ class CustomerNotificationsScreen extends StatelessWidget {
     super.key,
     required this.userId,
     required this.onOpen,
+    this.firestore,
   });
 
   final String userId;
   final ValueChanged<Map<String, dynamic>> onOpen;
+  final FirebaseFirestore? firestore;
 
   @override
   Widget build(BuildContext context) {
-    final stream = FirebaseFirestore.instance
+    final database = firestore ?? FirebaseFirestore.instance;
+    final stream = database
         .collection('users')
         .doc(userId)
         .collection('notifications')
@@ -27,13 +30,13 @@ class CustomerNotificationsScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () async {
-              final snapshot = await FirebaseFirestore.instance
+              final snapshot = await database
                   .collection('users')
                   .doc(userId)
                   .collection('notifications')
                   .where('isRead', isEqualTo: false)
                   .get();
-              final batch = FirebaseFirestore.instance.batch();
+              final batch = database.batch();
               for (final doc in snapshot.docs) {
                 batch.update(doc.reference, {'isRead': true});
               }
