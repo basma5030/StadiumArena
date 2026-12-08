@@ -106,5 +106,9 @@ void main() {
 
     expect(find.text('No seats selected'), findsOneWidget);
     expect(find.textContaining('Seat 9 was just booked'), findsOneWidget);
+    expect(
+      tester.widget<Material>(find.byKey(const ValueKey('seat-9'))).color,
+      SeatGrid.bookedColor,
+    );
   });
 }
