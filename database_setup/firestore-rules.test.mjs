@@ -684,6 +684,33 @@ test("51 - Customer cannot change slot label, startAt or totalSeats", async () =
   await assertFails(updateDoc(ref, { totalSeats: 50 }));
 });
 
+test("51A - Signed-in customers cannot perform vendor show or slot writes", async () => {
+  await seedShow("customer-vendor-write", { "slot-1": {} });
+  const db = customerDb("alice");
+
+  await assertFails(updateDoc(doc(db, "shows/customer-vendor-write"), {
+    title: "Customer edit",
+    titleLowercase: "customer edit",
+    updatedAt: serverTimestamp(),
+  }));
+
+  await assertFails(setDoc(
+    doc(db, "shows/customer-vendor-write/slots/slot-2"),
+    emptySlot()
+  ));
+
+  await assertFails(updateDoc(
+    doc(db, "shows/customer-vendor-write/slots/slot-1"),
+    { label: "Customer edit" }
+  ));
+
+  await assertFails(deleteDoc(
+    doc(db, "shows/customer-vendor-write/slots/slot-1")
+  ));
+
+  await assertFails(deleteDoc(doc(db, "shows/customer-vendor-write")));
+});
+
 test("52 - Booking a cancelled slot is rejected", async () => {
   await seedShow("b-cancelled", { "slot-1": { status: "cancelled" } });
   await assertFails(bookBatch(customerDb("alice"), {
