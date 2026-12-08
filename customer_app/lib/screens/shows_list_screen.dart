@@ -1,9 +1,15 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../booking/booking_screen.dart';
+import '../services/auth_service.dart';
 import '../widgets/show_image.dart';
 import 'show_details_screen.dart';
+import 'sign_in_screen.dart';
+import 'sign_up_screen.dart';
 
 class ShowsListScreen extends StatefulWidget {
   const ShowsListScreen({
@@ -11,12 +17,14 @@ class ShowsListScreen extends StatefulWidget {
     this.showService,
     this.bookingService,
     this.userId,
+    this.authService,
     this.enableBooking = true,
   });
 
   final ShowService? showService;
   final BookingService? bookingService;
   final String? userId;
+  final AuthService? authService;
   final bool enableBooking;
 
   @override
@@ -27,6 +35,9 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
   late final ShowService _service;
   late final Stream<List<ShowModel>> _showsStream;
   final TextEditingController _searchController = TextEditingController();
+  StreamSubscription<User?>? _authSubscription;
+  User? _currentUser;
+  bool _signingOut = false;
   String _searchQuery = '';
 
   @override
@@ -34,12 +45,52 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     super.initState();
     _service = widget.showService ?? ShowService();
     _showsStream = _service.watchActiveShows();
+    _currentUser = widget.authService?.currentUser;
+    _authSubscription = widget.authService?.authStateChanges.listen((user) {
+      if (mounted) setState(() => _currentUser = user);
+    });
   }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openSignIn() async {
+    final authService = widget.authService;
+    if (authService == null) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => SignInScreen(authService: authService)),
+    );
+    if (mounted) setState(() => _currentUser = authService.currentUser);
+  }
+
+  Future<void> _openSignUp() async {
+    final authService = widget.authService;
+    if (authService == null) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => SignUpScreen(authService: authService)),
+    );
+    if (mounted) setState(() => _currentUser = authService.currentUser);
+  }
+
+  Future<void> _signOut() async {
+    final authService = widget.authService;
+    if (authService == null || _signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await authService.signOut();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not sign out. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   void _openBooking(ShowModel show, SlotModel slot) {
@@ -66,6 +117,45 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     );
   }
 
+  List<Widget> _authActions() {
+    if (widget.authService == null) return const [];
+    if (_currentUser == null) {
+      return [
+        TextButton(onPressed: _openSignIn, child: const Text('Sign In')),
+        TextButton(onPressed: _openSignUp, child: const Text('Register')),
+      ];
+    }
+    return [
+      if (_currentUser!.email != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 120),
+              child: Text(
+                _currentUser!.email!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      IconButton(
+        tooltip: 'Sign out',
+        onPressed: _signingOut ? null : _signOut,
+        icon: _signingOut
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.logout),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -73,6 +163,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
         title: const Text('Shows'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
+        actions: _authActions(),
       ),
       body: Column(
         children: [
