@@ -76,7 +76,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentUser = _auth.currentUser;
+    final currentUser = widget.userId == null ? _auth.currentUser : null;
     final uid = widget.userId ??
         (currentUser != null && !currentUser.isAnonymous
             ? currentUser.uid
