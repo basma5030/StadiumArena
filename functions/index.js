@@ -109,16 +109,25 @@ async function notifyCustomersForShow({ eventId, title, body, type, showId, show
     // Do not delete the inbox item on send failure. The retry can resume from
     // this pending record instead of losing the customer's notification.
     const devices = await userRef.collection("devices").get();
-    await sendToTokens(devices.docs, { title, body }, {
+    const delivery = await sendToTokens(devices.docs, { title, body }, {
       type,
       route: type === "show_deleted" || type === "show_cancelled"
         ? "notification_details" : "show_details",
       notificationId, showId, slotId: slotId || "", title, body, showTitle,
     }, inboxRef);
-    await inboxRef.set({
-      deliveryStatus: "sent",
-      pushSentAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
+    if (delivery.sentCount > 0) {
+      await inboxRef.set({
+        deliveryStatus: "sent",
+        pushSentAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    } else {
+      // The inbox record is available in-app, but no push reached a device.
+      // Do not label this as a successful push delivery.
+      await inboxRef.set({
+        deliveryStatus: "no_devices",
+        pushCompletedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
   }));
 }
 
