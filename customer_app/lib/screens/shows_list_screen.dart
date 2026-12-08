@@ -82,7 +82,24 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     if (mounted) setState(() => _currentUser = authService.currentUser);
   }
 
-  void _openNotification(Map<String, dynamic> data) {
+  Future<void> _openNotification(Map<String, dynamic> data) async {
+    final notificationId = data['notificationId']?.toString() ?? '';
+    final user = _currentUser;
+    if (notificationId.isNotEmpty && user != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('notifications')
+            .doc(notificationId)
+            .update({'isRead': true});
+      } catch (_) {
+        // The push may not have a matching inbox document (for example, an
+        // older notification). Navigation should still work in that case.
+      }
+    }
+
+    if (!mounted) return;
     final route = data['route']?.toString() ?? '';
     final showId = data['showId']?.toString() ?? '';
     if (route == 'show_details' && showId.isNotEmpty) {
