@@ -459,7 +459,7 @@ test("29 - Existing show cannot be overwritten by a new create", async () => {
 
 test("30 - Vendor can add a valid slot and increment slotCount", async () => {
   await seedShow("v-add-slot");
-  await assertSucceeds(addSlotBatch(vendorDb(), "v-add-slot", "s1", emptySlot()));
+  await assertSucceeds(addSlotBatch(vendorDb(), "v-add-slot", "slot-1", emptySlot()));
 });
 
 test("31 - Adding a slot without updating slotCount is rejected", async () => {
@@ -469,13 +469,13 @@ test("31 - Adding a slot without updating slotCount is rejected", async () => {
 
 test("32 - Slot with capacity other than 47 is rejected", async () => {
   await seedShow("v-cap");
-  await assertFails(addSlotBatch(vendorDb(), "v-cap", "s1", emptySlot({ totalSeats: 50 })));
+  await assertFails(addSlotBatch(vendorDb(), "v-cap", "slot-1", emptySlot({ totalSeats: 50 })));
 });
 
 test("33 - New slot that starts with booked seats is rejected", async () => {
   await seedShow("v-prebooked");
   await assertFails(addSlotBatch(
-    vendorDb(), "v-prebooked", "s1",
+    vendorDb(), "v-prebooked", "slot-1",
     emptySlot({ bookedSeats: [1], totalBooked: 1 })
   ));
 });
@@ -483,17 +483,33 @@ test("33 - New slot that starts with booked seats is rejected", async () => {
 test("34 - Slot outside the show day is rejected", async () => {
   await seedShow("v-day");
   await assertFails(addSlotBatch(
-    vendorDb(), "v-day", "s1",
+    vendorDb(), "v-day", "slot-1",
     emptySlot({ startAt: Timestamp.fromDate(new Date("2026-12-13T10:00:00Z")) })
   ));
 });
 
 test("35 - A 6th slot is rejected", async () => {
   await seedShow("v-six", {
-    a: { startAt: at(8) }, b: { startAt: at(9) }, c: { startAt: at(10) },
-    d: { startAt: at(11) }, e: { startAt: at(12) },
+    "slot-1": { startAt: at(8) }, "slot-2": { startAt: at(9) },
+    "slot-3": { startAt: at(10) }, "slot-4": { startAt: at(11) },
+    "slot-5": { startAt: at(12) },
   });
-  await assertFails(addSlotBatch(vendorDb(), "v-six", "f", emptySlot({ startAt: at(13) })));
+  await assertFails(addSlotBatch(vendorDb(), "v-six", "slot-6", emptySlot({ startAt: at(13) })));
+});
+
+
+test("35A - A slot ID outside slot-1 through slot-5 is rejected", async () => {
+  await seedShow("v-invalid-slot-id");
+  await assertFails(addSlotBatch(
+    vendorDb(), "v-invalid-slot-id", "random-id", emptySlot()
+  ));
+});
+
+test("35B - slotCount cannot be changed without creating or deleting one slot", async () => {
+  await seedShow("v-count-tamper");
+  await assertFails(updateDoc(doc(vendorDb(), "shows/v-count-tamper"), {
+    slotCount: 5,
+  }));
 });
 
 test("36 - Vendor cannot change bookedSeats or totalBooked", async () => {
@@ -602,7 +618,7 @@ function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = 
 test("44 - Signed-in customer can book seats (booking + slot together)", async () => {
   await seedShow("b-ok", { s1: {} });
   await assertSucceeds(bookBatch(customerDb("alice"), {
-    uid: "alice", showId: "b-ok", slotId: "s1", bookingId: "bk-44",
+    uid: "alice", showId: "b-ok", slotId: "slot-1", bookingId: "bk-44",
     seats: [3, 4], before: [],
   }));
 });
@@ -610,7 +626,7 @@ test("44 - Signed-in customer can book seats (booking + slot together)", async (
 test("45 - Unauthenticated user cannot book", async () => {
   await seedShow("b-anon", { s1: {} });
   await assertFails(bookBatch(vendorDb(), {
-    uid: "alice", showId: "b-anon", slotId: "s1", bookingId: "bk-45",
+    uid: "alice", showId: "b-anon", slotId: "slot-1", bookingId: "bk-45",
     seats: [1], before: [],
   }));
 });
@@ -618,7 +634,7 @@ test("45 - Unauthenticated user cannot book", async () => {
 test("46 - Booking for another user's ID is rejected", async () => {
   await seedShow("b-other", { s1: {} });
   await assertFails(bookBatch(customerDb("alice"), {
-    uid: "bob", showId: "b-other", slotId: "s1", bookingId: "bk-46",
+    uid: "bob", showId: "b-other", slotId: "slot-1", bookingId: "bk-46",
     seats: [1], before: [],
   }));
 });
@@ -635,7 +651,7 @@ test("47 - Adding seats to a slot without a booking is rejected", async () => {
 test("48 - Booking an already booked seat is rejected", async () => {
   await seedShow("b-taken", { s1: { bookedSeats: [5], totalBooked: 1 } });
   await assertFails(bookBatch(customerDb("alice"), {
-    uid: "alice", showId: "b-taken", slotId: "s1", bookingId: "bk-48",
+    uid: "alice", showId: "b-taken", slotId: "slot-1", bookingId: "bk-48",
     seats: [5, 6], before: [5],
   }));
 });
@@ -643,7 +659,7 @@ test("48 - Booking an already booked seat is rejected", async () => {
 test("49 - Empty, duplicate and out-of-range seats are rejected", async () => {
   await seedShow("b-invalid", { s1: {} });
   const db = customerDb("alice");
-  const base = { uid: "alice", showId: "b-invalid", slotId: "s1", before: [] };
+  const base = { uid: "alice", showId: "b-invalid", slotId: "slot-1", before: [] };
   await assertFails(bookBatch(db, { ...base, bookingId: "bk-49a", seats: [] }));
   await assertFails(bookBatch(db, { ...base, bookingId: "bk-49b", seats: [0] }));
   await assertFails(bookBatch(db, { ...base, bookingId: "bk-49c", seats: [48] }));
@@ -671,7 +687,7 @@ test("51 - Customer cannot change slot label, startAt or totalSeats", async () =
 test("52 - Booking a cancelled slot is rejected", async () => {
   await seedShow("b-cancelled", { s1: { status: "cancelled" } });
   await assertFails(bookBatch(customerDb("alice"), {
-    uid: "alice", showId: "b-cancelled", slotId: "s1", bookingId: "bk-52",
+    uid: "alice", showId: "b-cancelled", slotId: "slot-1", bookingId: "bk-52",
     seats: [1], before: [],
   }));
 });
@@ -680,7 +696,7 @@ test("53 - Booking the 47th seat marks the slot full", async () => {
   const fortySix = Array.from({ length: 46 }, (_, i) => i + 1);
   await seedShow("b-full", { s1: { bookedSeats: fortySix, totalBooked: 46 } });
   await assertSucceeds(bookBatch(customerDb("alice"), {
-    uid: "alice", showId: "b-full", slotId: "s1", bookingId: "bk-53",
+    uid: "alice", showId: "b-full", slotId: "slot-1", bookingId: "bk-53",
     seats: [47], before: fortySix,
   }));
 });
@@ -689,7 +705,7 @@ test("54 - A booking cannot be updated or deleted", async () => {
   await seedShow("b-immutable", { s1: {} });
   const db = customerDb("alice");
   await assertSucceeds(bookBatch(db, {
-    uid: "alice", showId: "b-immutable", slotId: "s1", bookingId: "bk-54",
+    uid: "alice", showId: "b-immutable", slotId: "slot-1", bookingId: "bk-54",
     seats: [7], before: [],
   }));
   await assertFails(updateDoc(doc(db, "bookings/bk-54"), { seats: [8] }));
@@ -718,7 +734,7 @@ test("56 - Two customers booking the same seat at once: only one succeeds", asyn
       if (slot.bookedSeats.includes(10)) throw new Error("SeatsTaken");
       const booked = [...slot.bookedSeats, 10].sort((a, b) => a - b);
       tx.set(doc(db, `bookings/${bookingId}`), {
-        userId: uid, showId: "b-race", slotId: "s1", seats: [10],
+        userId: uid, showId: "b-race", slotId: "slot-1", seats: [10],
         seatCount: 1, status: "confirmed", createdAt: serverTimestamp(),
       });
       tx.update(slotRef, {

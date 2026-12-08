@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
@@ -45,8 +43,19 @@ class ShowService {
   /// A new random Firestore ID for a show (nothing is written).
   String newShowId() => _shows.doc().id;
 
-  /// A new random Firestore ID for a slot of [showId] (nothing is written).
-  String newSlotId(String showId) => _slots(showId).doc().id;
+  /// Returns the first unused stable slot ID. The transaction in [addSlot]
+  /// rechecks availability, so concurrent callers cannot overwrite each other.
+  Future<String> nextAvailableSlotId(String showId) async {
+    final snapshot = await _slots(showId).get();
+    final existingIds = snapshot.docs.map((doc) => doc.id).toSet();
+    for (final id in StadiumLimits.slotIds) {
+      if (!existingIds.contains(id)) return id;
+    }
+    throw const ShowServiceException(
+      ShowServiceError.slotLimitReached,
+      'This show already has ${StadiumLimits.maxSlotsPerShow} slots (the maximum).',
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // Reads
@@ -297,26 +306,33 @@ class ShowService {
     _validateNewSlot(slot);
 
     final showRef = _shows.doc(showId);
-    final slotRef = _slots(showId).doc(slot.id);
-    final queriedCount = (await _slots(showId).get()).docs.length;
+    final slotRefs = StadiumLimits.slotIds
+        .map((id) => _slots(showId).doc(id))
+        .toList(growable: false);
 
     await _firestore.runTransaction((transaction) async {
       final showSnapshot = await transaction.get(showRef);
       final show = _requireActiveShow(showSnapshot);
+      final slotSnapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+      for (final ref in slotRefs) {
+        slotSnapshots.add(await transaction.get(ref));
+      }
 
-      final existingSlot = await transaction.get(slotRef);
-      if (existingSlot.exists) {
+      final existingCount = slotSnapshots.where((snapshot) => snapshot.exists).length;
+      final targetIndex = StadiumLimits.slotIds.indexOf(slot.id);
+      if (targetIndex < 0) {
+        throw const ShowServiceException(
+          ShowServiceError.slotLimitReached,
+          'Slot IDs must be slot-1 through slot-5.',
+        );
+      }
+      if (slotSnapshots[targetIndex].exists) {
         throw ShowServiceException(
           ShowServiceError.alreadyExists,
           'A slot with ID "${slot.id}" already exists.',
         );
       }
-
-      _ensureSameDay(slot.startAt, show.showDate);
-
-      final storedCount = _storedSlotCount(showSnapshot);
-      final currentCount = math.max(storedCount ?? 0, queriedCount);
-      if (currentCount >= StadiumLimits.maxSlotsPerShow) {
+      if (existingCount >= StadiumLimits.maxSlotsPerShow) {
         throw const ShowServiceException(
           ShowServiceError.slotLimitReached,
           'This show already has ${StadiumLimits.maxSlotsPerShow} slots '
@@ -324,10 +340,9 @@ class ShowService {
         );
       }
 
-      transaction.set(slotRef, _newSlotData(slot));
-      transaction.update(showRef, {
-        'slotCount': (storedCount ?? queriedCount) + 1,
-      });
+      _ensureSameDay(slot.startAt, show.showDate);
+      transaction.set(slotRefs[targetIndex], _newSlotData(slot));
+      transaction.update(showRef, {'slotCount': existingCount + 1});
     });
   }
 
@@ -392,14 +407,25 @@ class ShowService {
     required String slotId,
   }) async {
     final showRef = _shows.doc(showId);
-    final slotRef = _slots(showId).doc(slotId);
-    final queriedCount = (await _slots(showId).get()).docs.length;
+    final targetIndex = StadiumLimits.slotIds.indexOf(slotId);
+    if (targetIndex < 0) {
+      throw const ShowServiceException(
+        ShowServiceError.invalidData,
+        'Slot IDs must be slot-1 through slot-5.',
+      );
+    }
+    final slotRefs = StadiumLimits.slotIds
+        .map((id) => _slots(showId).doc(id))
+        .toList(growable: false);
 
     await _firestore.runTransaction((transaction) async {
       final showSnapshot = await transaction.get(showRef);
       _requireActiveShow(showSnapshot);
-
-      final snapshot = await transaction.get(slotRef);
+      final slotSnapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+      for (final ref in slotRefs) {
+        slotSnapshots.add(await transaction.get(ref));
+      }
+      final snapshot = slotSnapshots[targetIndex];
       if (!snapshot.exists) {
         throw const ShowServiceException(
           ShowServiceError.notFound,
@@ -416,11 +442,9 @@ class ShowService {
         );
       }
 
-      final storedCount = _storedSlotCount(showSnapshot);
-      final newCount = math.max(0, (storedCount ?? queriedCount) - 1);
-
-      transaction.delete(slotRef);
-      transaction.update(showRef, {'slotCount': newCount});
+      final existingCount = slotSnapshots.where((item) => item.exists).length;
+      transaction.delete(slotRefs[targetIndex]);
+      transaction.update(showRef, {'slotCount': existingCount - 1});
     });
   }
 
@@ -577,10 +601,10 @@ class ShowService {
   }
 
   void _validateNewSlot(SlotModel slot) {
-    if (slot.id.trim().isEmpty) {
+    if (!StadiumLimits.isValidSlotId(slot.id)) {
       throw const ShowServiceException(
-        ShowServiceError.invalidData,
-        'Slot ID is required.',
+        ShowServiceError.slotLimitReached,
+        'Slot IDs must be slot-1 through slot-5.',
       );
     }
     _validateSlotLabel(slot.label);

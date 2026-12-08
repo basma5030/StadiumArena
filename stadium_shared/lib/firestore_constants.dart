@@ -14,6 +14,13 @@ class StadiumLimits {
   /// Maximum number of slots for the whole show (not per day).
   static const int maxSlotsPerShow = 5;
 
+  /// Stable document IDs make the five-slot ceiling enforceable in Firestore Rules.
+  static const List<String> slotIds = [
+    'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5',
+  ];
+
+  static bool isValidSlotId(String id) => slotIds.contains(id);
+
   /// Maximum size of the Base64 image string stored in a show document.
   /// Base64 is ASCII, so characters == bytes. Must match firestore.rules.
   static const int maxImageBase64Bytes = 700 * 1024;
