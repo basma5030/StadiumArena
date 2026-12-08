@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
+import 'package:customer_app/booking/booking_screen.dart';
 import 'package:customer_app/screens/show_details_screen.dart';
 import 'package:customer_app/screens/shows_list_screen.dart';
 
@@ -196,4 +197,32 @@ void main() {
       expect(selectedSlot?.id, 'slot-1');
     },
   );
+
+  testWidgets('selecting an available slot opens the real booking screen', (
+    tester,
+  ) async {
+    await _seedMockShows(firestore);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShowsListScreen(
+          showService: showService,
+          bookingService: BookingService(firestore: firestore),
+          userId: 'customer-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Champions Cup Final'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('4:00 PM'));
+    await tester.tap(find.text('4:00 PM'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BookingScreen), findsOneWidget);
+    expect(find.text('Champions Cup Final · 4:00 PM'), findsOneWidget);
+    expect(find.text('45 of 47 seats available'), findsOneWidget);
+  });
+
 }

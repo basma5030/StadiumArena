@@ -39,7 +39,7 @@ class MockShowService implements ShowService {
       SlotModel(
         id: 'slot-1',
         label: '4:00 PM',
-        startAt: DateTime(2026, 12, 12, 16, 0),
+        startAt: DateTime(2026, 12, 12, 16),
         totalSeats: StadiumLimits.totalSeats,
         bookedSeats: const [1, 2, 5],
         totalBooked: 3,
@@ -48,7 +48,7 @@ class MockShowService implements ShowService {
       SlotModel(
         id: 'slot-2',
         label: '7:00 PM',
-        startAt: DateTime(2026, 12, 12, 19, 0),
+        startAt: DateTime(2026, 12, 12, 19),
         totalSeats: StadiumLimits.totalSeats,
         bookedSeats: List<int>.generate(47, (i) => i + 1),
         totalBooked: 47,
@@ -57,7 +57,7 @@ class MockShowService implements ShowService {
       SlotModel(
         id: 'slot-3',
         label: '9:00 PM',
-        startAt: DateTime(2026, 12, 12, 21, 0),
+        startAt: DateTime(2026, 12, 12, 21),
         totalSeats: StadiumLimits.totalSeats,
         bookedSeats: const [],
         totalBooked: 0,
@@ -68,7 +68,7 @@ class MockShowService implements ShowService {
       SlotModel(
         id: 'slot-1',
         label: '5:00 PM',
-        startAt: DateTime(2026, 12, 15, 17, 0),
+        startAt: DateTime(2026, 12, 15, 17),
         totalSeats: StadiumLimits.totalSeats,
         bookedSeats: const [10, 11],
         totalBooked: 2,
@@ -77,7 +77,7 @@ class MockShowService implements ShowService {
       SlotModel(
         id: 'slot-2',
         label: '8:00 PM',
-        startAt: DateTime(2026, 12, 15, 20, 0),
+        startAt: DateTime(2026, 12, 15, 20),
         totalSeats: StadiumLimits.totalSeats,
         bookedSeats: const [],
         totalBooked: 0,
@@ -88,7 +88,7 @@ class MockShowService implements ShowService {
       SlotModel(
         id: 'slot-1',
         label: '6:00 PM',
-        startAt: DateTime(2026, 12, 19, 18, 0),
+        startAt: DateTime(2026, 12, 19, 18),
         totalSeats: StadiumLimits.totalSeats,
         bookedSeats: const [4, 7, 8, 9],
         totalBooked: 4,
@@ -98,12 +98,40 @@ class MockShowService implements ShowService {
   };
 
   @override
-  Stream<List<ShowModel>> watchActiveShows() {
-    return Stream.value(
-      _mockShows
-          .where((show) => show.status == ShowStatus.active)
-          .toList(),
+  String newShowId() => 'mock-${DateTime.now().microsecondsSinceEpoch}';
+
+  @override
+  Future<String> nextAvailableSlotId(String showId) async {
+    final used = (_mockSlotsByShow[showId] ?? const <SlotModel>[])
+        .map((slot) => slot.id)
+        .toSet();
+    for (final id in StadiumLimits.slotIds) {
+      if (!used.contains(id)) return id;
+    }
+    throw const ShowServiceException(
+      ShowServiceError.slotLimitReached,
+      'This show already has the maximum number of slots.',
     );
+  }
+
+  @override
+  Stream<List<ShowModel>> watchActiveShows() => Stream.value(
+    _mockShows.where((show) => show.status == ShowStatus.active).toList(),
+  );
+
+  @override
+  Future<List<ShowModel>> searchShows(String query, {int limit = 20}) async {
+    final normalized = ShowService.normalizeTitle(query);
+    if (normalized.isEmpty || limit <= 0) return const [];
+    return _mockShows
+        .where((show) {
+          final title = show.titleLowercase ??
+              ShowService.normalizeTitle(show.title);
+          return show.status == ShowStatus.active &&
+              title.contains(normalized);
+        })
+        .take(limit)
+        .toList();
   }
 
   @override
@@ -115,40 +143,60 @@ class MockShowService implements ShowService {
   }
 
   @override
-  Stream<List<SlotModel>> watchSlots(String showId) {
-    return Stream.value(_mockSlotsByShow[showId] ?? const []);
-  }
+  Stream<List<SlotModel>> watchSlots(String showId) =>
+      Stream.value(_mockSlotsByShow[showId] ?? const []);
+
+  Never _readOnly() => throw UnsupportedError(
+    'MockShowService is read-only. Use Firestore to change shows or slots.',
+  );
 
   @override
   Future<void> createShow({
     required ShowModel show,
-    required List<SlotModel> slots,
-  }) {
-    throw UnimplementedError('MockShowService is read-only.');
+    List<SlotModel> slots = const [],
+  }) async {
+    _readOnly();
   }
 
   @override
-  Future<void> updateShow(ShowModel show) {
-    throw UnimplementedError('MockShowService is read-only.');
+  Future<void> updateShow(ShowModel show) async {
+    _readOnly();
   }
 
   @override
-  Future<void> deleteShow(String showId) {
-    throw UnimplementedError('MockShowService is read-only.');
+  Future<ShowDeletionResult> deleteShow(String showId) async {
+    _readOnly();
   }
 
   @override
-  Future<void> addSlot({required String showId, required SlotModel slot}) {
-    throw UnimplementedError('MockShowService is read-only.');
+  Future<void> addSlot({
+    required String showId,
+    required SlotModel slot,
+  }) async {
+    _readOnly();
   }
 
   @override
-  Future<void> updateSlot({required String showId, required SlotModel slot}) {
-    throw UnimplementedError('MockShowService is read-only.');
+  Future<void> updateSlot({
+    required String showId,
+    required SlotModel slot,
+  }) async {
+    _readOnly();
   }
 
   @override
-  Future<void> deleteSlot({required String showId, required String slotId}) {
-    throw UnimplementedError('MockShowService is read-only.');
+  Future<void> deleteSlot({
+    required String showId,
+    required String slotId,
+  }) async {
+    _readOnly();
+  }
+
+  @override
+  Future<void> cancelSlot({
+    required String showId,
+    required String slotId,
+  }) async {
+    _readOnly();
   }
 }
