@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 import 'package:vendor_app/notifications/booking_totals_store.dart';
 import 'package:vendor_app/notifications/booking_watcher.dart';
@@ -74,6 +77,26 @@ void main() {
     expect(notifier.bodies[0], contains('Total booked 1/47'));
     expect(notifier.bodies[1], contains('2 new seats booked'));
     expect(notifier.bodies[1], contains('Total booked 3/47'));
+  });
+
+  test('local booking notifications are saved in the vendor inbox', () async {
+    SharedPreferences.setMockInitialValues({});
+    await watcher.start();
+    await settle();
+
+    await book([8, 9]);
+    await settle();
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('vendor_notifications_v1');
+    expect(raw, isNotNull);
+    final saved = (jsonDecode(raw!) as List).cast<Map<String, dynamic>>();
+    expect(saved, hasLength(1));
+    expect(saved.single['title'], 'New booking: Derby');
+    expect(saved.single['body'], contains('2 new seats booked'));
+    expect(saved.single['data']['type'], 'booking_created');
+    expect(saved.single['data']['showId'], 'show-1');
+    expect(saved.single['data']['slotId'], 'slot-1');
   });
 
   test('a failed booking does not notify', () async {

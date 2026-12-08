@@ -37,6 +37,68 @@ class VendorNotificationService extends ChangeNotifier {
   List<VendorNotification> get items => List.unmodifiable(_items);
   int get unreadCount => _items.where((item) => !item.isRead).length;
 
+  /// Persists a booking detected by the local [BookingWatcher] in this
+  /// installation's inbox, even when FCM is unavailable (for example on Spark).
+  static Future<void> recordLocalBooking({
+    required String showId,
+    required String showTitle,
+    required String slotId,
+    required String slotLabel,
+    required int addedSeats,
+    required int totalBooked,
+    required int totalSeats,
+  }) async {
+    final item = VendorNotification(
+      id: 'local-booking:$showId:$slotId:$totalBooked',
+      title: 'New booking: $showTitle',
+      body: '$slotLabel: $addedSeats new seat${addedSeats == 1 ? '' : 's'} booked. '
+          'Total booked $totalBooked/$totalSeats.',
+      data: {
+        'type': 'booking_created',
+        'showId': showId,
+        'showTitle': showTitle,
+        'slotId': slotId,
+      },
+      receivedAt: DateTime.now(),
+      isRead: false,
+    );
+    await _persistItem(item);
+  }
+
+  static Future<void> _persistItem(VendorNotification item) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final raw = prefs.getString(_storageKey);
+    final items = <VendorNotification>[];
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          items.addAll(
+            decoded.whereType<Map>().map(
+              (value) => VendorNotification.fromJson(
+                Map<String, dynamic>.from(value),
+              ),
+            ),
+          );
+        }
+      } catch (error) {
+        debugPrint('Could not read vendor notification history: $error');
+      }
+    }
+    final existing = items.indexWhere((value) => value.id == item.id);
+    if (existing >= 0) {
+      items[existing] = item.copyWith(isRead: items[existing].isRead);
+    } else {
+      items.insert(0, item);
+    }
+    if (items.length > 100) items.removeRange(100, items.length);
+    await prefs.setString(
+      _storageKey,
+      jsonEncode(items.map((value) => value.toJson()).toList()),
+    );
+  }
+
   /// Loads this installation's previously saved inbox without enabling FCM.
   Future<void> loadSavedInbox() async {
     await _load();
@@ -236,36 +298,7 @@ Future<void> vendorFirebaseMessagingBackgroundHandler(
 ) async {
   DartPluginRegistrant.ensureInitialized();
   final item = VendorNotification.fromRemoteMessage(message);
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.reload();
-  final raw = prefs.getString(VendorNotificationService._storageKey);
-  final items = <VendorNotification>[];
-  if (raw != null) {
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        items.addAll(
-          decoded.whereType<Map>().map(
-            (value) =>
-                VendorNotification.fromJson(Map<String, dynamic>.from(value)),
-          ),
-        );
-      }
-    } catch (_) {
-      // Start a clean local inbox if the stored payload is corrupted.
-    }
-  }
-  final existing = items.indexWhere((value) => value.id == item.id);
-  if (existing >= 0) {
-    items[existing] = item.copyWith(isRead: items[existing].isRead);
-  } else {
-    items.insert(0, item);
-  }
-  if (items.length > 100) items.removeRange(100, items.length);
-  await prefs.setString(
-    VendorNotificationService._storageKey,
-    jsonEncode(items.map((value) => value.toJson()).toList()),
-  );
+  await VendorNotificationService._persistItem(item);
 
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(

@@ -5,6 +5,7 @@ import 'package:stadium_shared/stadium_shared.dart';
 
 import 'booking_notifier.dart';
 import 'booking_totals_store.dart';
+import 'vendor_notification_service.dart';
 
 /// Watches every slot of every active show in real time and notifies the
 /// vendor when `totalBooked` increases.
@@ -97,13 +98,25 @@ class BookingWatcher {
 
       final added = slot.totalBooked - previous;
       final showTitle = _shows[showId]?.title ?? 'Your show';
+      final body =
+          '${slot.label}: $added new seat${added == 1 ? '' : 's'} booked. '
+          'Total booked ${slot.totalBooked}/${slot.totalSeats}.';
       unawaited(
         _notifier.showNewBooking(
           id: key.hashCode & 0x7fffffff,
           title: 'New booking: $showTitle',
-          body:
-              '${slot.label}: $added new seat${added == 1 ? '' : 's'} booked. '
-              'Total booked ${slot.totalBooked}/${slot.totalSeats}.',
+          body: body,
+        ),
+      );
+      unawaited(
+        VendorNotificationService.recordLocalBooking(
+          showId: showId,
+          showTitle: showTitle,
+          slotId: slot.id,
+          slotLabel: slot.label,
+          addedSeats: added,
+          totalBooked: slot.totalBooked,
+          totalSeats: slot.totalSeats,
         ),
       );
     }

@@ -5,8 +5,22 @@ import '../notifications/vendor_notification_service.dart';
 import 'show_details_screen.dart';
 import 'slot_seats_screen.dart';
 
-class VendorNotificationsScreen extends StatelessWidget {
+class VendorNotificationsScreen extends StatefulWidget {
   const VendorNotificationsScreen({super.key});
+
+  @override
+  State<VendorNotificationsScreen> createState() =>
+      _VendorNotificationsScreenState();
+}
+
+class _VendorNotificationsScreenState extends State<VendorNotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<VendorNotificationService>().refresh();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
