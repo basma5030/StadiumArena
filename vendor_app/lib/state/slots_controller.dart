@@ -50,11 +50,12 @@ class SlotsController extends ChangeNotifier {
 
   void retry() => _listen();
 
-  Future<void> addSlot({required String label, required DateTime startAt}) {
-    return _service.addSlot(
+  Future<void> addSlot({required String label, required DateTime startAt}) async {
+    final slotId = await _service.nextAvailableSlotId(showId);
+    await _service.addSlot(
       showId: showId,
       slot: SlotModel.newEmpty(
-        id: _service.newSlotId(showId),
+        id: slotId,
         label: label,
         startAt: startAt,
       ),

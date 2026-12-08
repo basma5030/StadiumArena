@@ -74,6 +74,16 @@ void main() {
       expect(slots.every((s) => s.totalSeats == 47), isTrue);
     });
 
+    test('rejects initial slots with IDs outside the fixed range', () async {
+      await expectLater(
+        service.createShow(
+          show: makeShow(),
+          slots: [makeSlot(id: 'legacy-random-id')],
+        ),
+        throwsShowError(ShowServiceError.slotLimitReached),
+      );
+    });
+
     test('creates a show without slots', () async {
       await service.createShow(show: makeShow());
       expect((await showData())['slotCount'], 0);
@@ -206,6 +216,27 @@ void main() {
   });
 
   group('addSlot', () {
+    test('rejects slot IDs outside the fixed five-ID range', () async {
+      await service.createShow(show: makeShow());
+      await expectLater(
+        service.addSlot(showId: 'show-1', slot: makeSlot(id: 'random-id')),
+        throwsShowError(ShowServiceError.slotLimitReached),
+      );
+    });
+
+    test('allocates the first free stable slot ID and reuses a deleted ID', () async {
+      await service.createShow(show: makeShow());
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-1');
+      await service.addSlot(showId: 'show-1', slot: makeSlot(id: 'slot-1'));
+      await service.addSlot(
+        showId: 'show-1',
+        slot: makeSlot(id: 'slot-2', hour: 14),
+      );
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-3');
+      await service.deleteSlot(showId: 'show-1', slotId: 'slot-1');
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-1');
+    });
+
     test('adds a slot and increments slotCount', () async {
       await service.createShow(show: makeShow(), slots: [makeSlot()]);
 
@@ -221,11 +252,11 @@ void main() {
     test('rejects the 6th slot for the show', () async {
       await service.createShow(
         show: makeShow(),
-        slots: List.generate(5, (i) => makeSlot(id: 's$i', hour: 8 + i)),
+        slots: List.generate(5, (i) => makeSlot(id: 'slot-${i + 1}', hour: 8 + i)),
       );
 
       await expectLater(
-        service.addSlot(showId: 'show-1', slot: makeSlot(id: 's6', hour: 20)),
+        service.addSlot(showId: 'show-1', slot: makeSlot(id: 'slot-6', hour: 20)),
         throwsShowError(ShowServiceError.slotLimitReached),
       );
     });
