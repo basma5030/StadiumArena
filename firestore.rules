@@ -298,7 +298,7 @@ service cloud.firestore {
 
       // Hard delete. Slots with booked seats can never be deleted (see the
       // slot rule), so a batch that deletes a booked show fails as a whole.
-      allow delete: if true;
+      allow delete: if request.auth == null;
 
       match /slots/{slotId} {
         allow read: if get(showPath(showId)).data.status == 'active';
