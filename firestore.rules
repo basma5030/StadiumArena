@@ -158,11 +158,11 @@ service cloud.firestore {
 
     function isSlotCountDecremented(showId) {
       let before = get(showPath(showId)).data;
-      return existsAfter(showPath(showId))
-        && ('slotCount' in before)
-        && getAfter(showPath(showId)).data.get('slotCount', -1)
-          == before.slotCount - 1
-        && exactlyOneSlotDeleted(showId);
+      return !existsAfter(showPath(showId))
+        || (('slotCount' in before)
+          && getAfter(showPath(showId)).data.get('slotCount', -1)
+            == before.slotCount - 1
+          && exactlyOneSlotDeleted(showId));
     }
 
     function isVendorSlotUpdate(showId) {

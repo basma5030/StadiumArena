@@ -533,11 +533,6 @@ class ShowService {
     return show;
   }
 
-  int? _storedSlotCount(DocumentSnapshot<Map<String, dynamic>> showDoc) {
-    final value = showDoc.data()?['slotCount'];
-    return value is num ? value.toInt() : null;
-  }
-
   Map<String, dynamic> _newSlotData(SlotModel slot) => {
     'label': slot.label.trim(),
     'startAt': Timestamp.fromDate(slot.startAt),
