@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../notifications/vendor_notification_service.dart';
 import 'show_details_screen.dart';
+import 'slot_seats_screen.dart';
 
 class VendorNotificationsScreen extends StatelessWidget {
   const VendorNotificationsScreen({super.key});
@@ -61,9 +62,17 @@ class VendorNotificationsScreen extends StatelessWidget {
                     await notifications.markRead(item.id);
                     final showId = item.data['showId']?.toString() ?? '';
                     if (showId.isEmpty || !context.mounted) return;
+                    final slotId = item.data['slotId']?.toString() ?? '';
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ShowDetailsScreen(showId: showId),
+                        builder: (_) => slotId.isEmpty
+                            ? ShowDetailsScreen(showId: showId)
+                            : SlotSeatsScreen(
+                                showId: showId,
+                                showTitle: item.data['showTitle']?.toString() ??
+                                    'Show seats',
+                                slotId: slotId,
+                              ),
                       ),
                     );
                   },
