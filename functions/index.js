@@ -12,6 +12,7 @@ const functionsV1 = require("firebase-functions/v1");
 const {
   sendCustomerPushToDevices,
   sendVendorPush,
+  buildCustomerRegistrationNotification,
   shouldSuppressSlotNotification,
 } = require("./notification_delivery");
 
