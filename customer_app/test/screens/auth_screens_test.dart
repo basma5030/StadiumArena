@@ -43,7 +43,7 @@ void main() {
     expect(find.text('Name is required.'), findsOneWidget);
     expect(find.text('Email is required.'), findsOneWidget);
     expect(find.text('Password must be at least 6 characters.'), findsOneWidget);
-    expect(find.text('Passwords do not match.'), findsOneWidget);
+    expect(find.text('Please confirm your password.'), findsOneWidget);
   });
 
   testWidgets('sign-up form creates an account and profile', (tester) async {
