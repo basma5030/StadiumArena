@@ -159,6 +159,27 @@ test("Customer invalid token is removed and marked invalid", async () => {
   assert.equal(store.records.get("invalid-device").status, "invalid");
 });
 
+test("Customer with no registered devices is not reported as push-delivered", async () => {
+  const store = createDeliveryStore();
+  let sends = 0;
+  const result = await sendCustomerPushToDevices({
+    tokenDocuments: [],
+    notification: { title: "Update", body: "Show updated" },
+    data: { showId: "show-1" },
+    inboxRef: store.inboxRef,
+    messaging: { send: async () => { sends++; } },
+    FieldValue,
+    logger,
+  });
+
+  assert.deepEqual(result, {
+    attemptedCount: 0,
+    sentCount: 0,
+    invalidCount: 0,
+  });
+  assert.equal(sends, 0);
+});
+
 test("Slot cancellation notification is suppressed when show is cancelled", () => {
   assert.equal(
     shouldSuppressSlotNotification({
