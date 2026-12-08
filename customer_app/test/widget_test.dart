@@ -71,7 +71,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
   await shows.doc('cancelled-show').set({
     'title': 'Cancelled Friendly',
     'description': 'Should not be shown to customers.',
-    'imageUrl': '',
+    'imageBase64': '',
     'showDate': DateTime(2026, 12, 20),
     'status': ShowStatus.cancelled,
     'titleLowercase': 'cancelled friendly',
