@@ -33,12 +33,10 @@ Future<void> main() async {
 
   final showService = ShowService();
 
-  // Every time the vendor opens the app: one "Bookings summary"
-  // notification with the booked seats per slot.
+  // Show a summary only when at least one seat is actually booked.
   _showBookingSummary(showService);
 
-  // Also when the vendor comes back to the app after leaving it for a while
-  // (not for short trips such as picking an image from the gallery).
+  // Also when the vendor comes back after being away for more than 30 seconds.
   DateTime? leftAt;
   _lifecycleListener = AppLifecycleListener(
     onHide: () => leftAt = DateTime.now(),
@@ -83,6 +81,10 @@ Future<void> _showBookingSummary(ShowService showService) async {
     final summary = await BookingSummary.load(
       showService,
     ).timeout(const Duration(seconds: 15));
+
+    // An empty summary is not a notification-worthy event.
+    if (summary.lines.isEmpty) return;
+
     // The permission is requested by the background service setup.
     final notifier = LocalBookingNotifier(requestPermission: false);
     await notifier.init();
