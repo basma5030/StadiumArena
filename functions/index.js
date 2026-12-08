@@ -8,6 +8,11 @@ const {
 } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const logger = require("firebase-functions/logger");
+const {
+  sendCustomerPushToDevices,
+  sendVendorPush,
+  shouldSuppressSlotNotification,
+} = require("./notification_delivery");
 
 initializeApp();
 setGlobalOptions({ region: "europe-west1", maxInstances: 10 });
@@ -29,126 +34,45 @@ function sameValue(left, right) {
 }
 
 async function sendToTokens(tokenDocuments, notification, data, inboxRef) {
-  const validDocs = tokenDocuments.filter((doc) => {
-    const token = doc.get("token");
-    return typeof token === "string" && token.length > 20;
+  return sendCustomerPushToDevices({
+    tokenDocuments, notification, data, inboxRef, messaging, FieldValue, logger,
   });
-
-  await Promise.all(validDocs.map(async (deviceDoc) => {
-    const deliveryRef = inboxRef.collection("_deliveries").doc(safeId(deviceDoc.id));
-    const existingDelivery = await deliveryRef.get();
-    if (existingDelivery.exists &&
-        ["sent", "invalid"].includes(existingDelivery.get("status"))) {
-      return;
-    }
-
-    const token = deviceDoc.get("token");
-    try {
-      await messaging.send({
-        token,
-        notification,
-        data: Object.fromEntries(
-          Object.entries(data).map(([key, value]) => [key, asString(value)]),
-        ),
-        android: {
-          priority: "high",
-          notification: {
-            channelId: "stadium_alerts",
-            sound: "default",
-            clickAction: "FLUTTER_NOTIFICATION_CLICK",
-          },
-        },
-        apns: {
-          payload: { aps: { sound: "default" } },
-        },
-      });
-      await deliveryRef.set({
-        status: "sent",
-        sentAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-    } catch (error) {
-      if ([
-        "messaging/registration-token-not-registered",
-        "messaging/invalid-registration-token",
-      ].includes(error.code)) {
-        await Promise.all([
-          deviceDoc.ref.delete(),
-          deliveryRef.set({
-            status: "invalid",
-            updatedAt: FieldValue.serverTimestamp(),
-          }, { merge: true }),
-        ]);
-        return;
-      }
-      logger.error("Push delivery failed for a customer device", {
-        deviceId: deviceDoc.id,
-        error,
-      });
-      throw error;
-    }
-  }));
 }
 
 async function notifyVendor({ notificationId, title, body, type, showId, slotId, bookingId, seats }) {
   const eventRef = db.collection("vendorNotificationEvents").doc(notificationId);
-  const existingEvent = await eventRef.get();
-  if (existingEvent.exists && existingEvent.get("sentAt")) return;
-
-  if (!existingEvent.exists) {
-    try {
-      await eventRef.create({
-        createdAt: FieldValue.serverTimestamp(),
-        status: "pending",
-      });
-    } catch (error) {
-      if (error.code !== 6 && error.code !== "already-exists") throw error;
-    }
-  }
-
-  try {
-    // Keep an unsent marker so a retried invocation can resume after a crash.
-    // Data-only on Android lets the background handler persist the inbox item
-    // and display a local notification on each installation.
-    await messaging.send({
-      topic: "vendor_all_devices",
-      data: Object.fromEntries(
-        Object.entries({
-          type,
-          route: "vendor_booking",
-          notificationId,
-          showId,
-          slotId: slotId || "",
-          bookingId: bookingId || "",
-          seats: JSON.stringify(seats || []),
-          title,
-          body,
-        }).map(([key, value]) => [key, asString(value)]),
-      ),
-      android: { priority: "high" },
-      apns: {
-        headers: { "apns-priority": "10" },
-        payload: {
-          aps: {
-            "content-available": 1,
-            alert: { title, body },
-            sound: "default",
-          },
+  // Data-only on Android lets the background handler persist the inbox item
+  // and display a local notification on each installation.
+  const payload = {
+    topic: "vendor_all_devices",
+    data: Object.fromEntries(
+      Object.entries({
+        type,
+        route: "vendor_booking",
+        notificationId,
+        showId,
+        slotId: slotId || "",
+        bookingId: bookingId || "",
+        seats: JSON.stringify(seats || []),
+        title,
+        body,
+      }).map(([key, value]) => [key, asString(value)]),
+    ),
+    android: { priority: "high" },
+    apns: {
+      headers: { "apns-priority": "10" },
+      payload: {
+        aps: {
+          "content-available": 1,
+          alert: { title, body },
+          sound: "default",
         },
       },
-    });
-    await eventRef.set({
-      status: "sent",
-      sentAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
-  } catch (error) {
-    await eventRef.set({
-      status: "pending",
-      lastError: String(error?.message || error).slice(0, 500),
-      updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
-    throw error;
-  }
+    },
+  };
+  await sendVendorPush({ eventRef, payload, messaging, FieldValue });
 }
+
 async function notifyCustomersForShow({ eventId, title, body, type, showId, showTitle, slotId }) {
   let query = db.collection("bookings").where("showId", "==", showId);
   if (slotId) query = query.where("slotId", "==", slotId);
@@ -259,7 +183,7 @@ exports.onSlotUpdated = onDocumentUpdated({ document: "shows/{showId}/slots/{slo
   const show = await db.collection("shows").doc(event.params.showId).get();
   // A show-level cancellation already notifies every confirmed booking.
   // Suppress the slot-level events produced by the same cancellation batch.
-  if (show.exists && show.get("status") === "cancelled") return;
+  if (shouldSuppressSlotNotification(show)) return;
   const showTitle = show.exists ? show.get("title") : "A show";
   const slotLabel = after.label || before.label || event.params.slotId;
   await notifyCustomersForShow({
