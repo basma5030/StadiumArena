@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
@@ -10,6 +9,7 @@ import 'app.dart';
 import 'config.dart';
 import 'firebase_options.dart';
 import 'notifications/booking_notifier.dart';
+import 'notifications/booking_background_service.dart';
 import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
 import 'screens/show_details_screen.dart';
@@ -21,6 +21,22 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   // Emulator settings: see config.dart.
   configureFirestore();
+
+  // Spark-compatible fallback: monitor bookings locally while Android allows
+  // the foreground service to run. Set this false when trusted Cloud
+  // Functions are deployed to avoid duplicate local + FCM booking alerts.
+  const enableLocalBookingWatcher = bool.fromEnvironment(
+    'ENABLE_LOCAL_BOOKING_WATCHER',
+    defaultValue: true,
+  );
+  if (enableLocalBookingWatcher) {
+    try {
+      await BookingBackgroundService.start();
+    } catch (error) {
+      // Booking monitoring is best-effort and must not block app startup.
+      debugPrint('Local booking watcher unavailable: $error');
+    }
+  }
 
   FirebaseMessaging.onBackgroundMessage(
     vendorFirebaseMessagingBackgroundHandler,

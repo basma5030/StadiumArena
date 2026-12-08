@@ -20,7 +20,7 @@ class AuthService {
     required String password,
   }) async {
     final cleanName = name.trim();
-    final cleanEmail = email.trim();
+    final cleanEmail = email.trim().toLowerCase();
 
     if (cleanName.isEmpty) {
       throw ArgumentError('Name is required.');
@@ -45,18 +45,34 @@ class AuthService {
       throw StateError('Account was created but user data is unavailable.');
     }
 
-    await user.updateDisplayName(cleanName);
+    try {
+      await user.updateDisplayName(cleanName);
 
-    final profile = UserModel(
-      uid: user.uid,
-      name: cleanName,
-      email: cleanEmail,
-    );
+      final profile = UserModel(
+        uid: user.uid,
+        name: cleanName,
+        email: cleanEmail,
+      );
 
-    await _firestore
-        .collection(FirestoreCollections.users)
-        .doc(user.uid)
-        .set(profile.toFirestore());
+      await _firestore
+          .collection(FirestoreCollections.users)
+          .doc(user.uid)
+          .set(profile.toFirestore());
+    } catch (error) {
+      // Do not leave an Auth account that cannot be used because its required
+      // Firestore profile was not created. A newly-created user is still fresh
+      // enough for Firebase Auth to delete in the normal registration flow.
+      try {
+        await user.delete();
+      } catch (_) {
+        await _auth.signOut();
+        throw StateError(
+          'Account creation succeeded, but profile setup failed and the '
+          'account could not be rolled back. Contact support before retrying.',
+        );
+      }
+      rethrow;
+    }
 
     return credential;
   }
@@ -66,7 +82,7 @@ class AuthService {
     required String password,
   }) {
     return _auth.signInWithEmailAndPassword(
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password: password,
     );
   }

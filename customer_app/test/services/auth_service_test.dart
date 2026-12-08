@@ -60,10 +60,10 @@ void main() {
         expect(profile.data()!['updatedAt'], isA<Timestamp>());
       });
 
-      test('trims name and email before saving the profile', () async {
+      test('trims name and normalizes email to lowercase before saving', () async {
         final credential = await service.register(
           name: '  Basma Mohamed  ',
-          email: '  basma@example.com  ',
+          email: '  Basma@Example.COM  ',
           password: '123456',
         );
 
@@ -120,7 +120,7 @@ void main() {
     });
 
     group('signIn', () {
-      test('signs in using a trimmed email', () async {
+      test('trims and lowercases the email before sign-in', () async {
         final recordingAuth = RecordingMockFirebaseAuth(
           mockUser: MockUser(uid: 'test-user-1', email: 'basma@example.com'),
         );
@@ -129,7 +129,7 @@ void main() {
         service = AuthService(auth: auth, firestore: firestore);
 
         final credential = await service.signIn(
-          email: '  basma@example.com  ',
+          email: '  Basma@Example.COM  ',
           password: '123456',
         );
 

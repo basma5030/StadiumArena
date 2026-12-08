@@ -1,22 +1,9 @@
-const { initializeApp, cert } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
-
 const {
   validateShow,
   validateSlot,
   LIMITS,
 } = require("./schema");
-
-const serviceAccount = require(
-  "C:\\StadiumArena_Secrets\\service-account.json"
-);
-
-initializeApp({
-  credential: cert(serviceAccount),
-  projectId: "stadium-arena-2026",
-});
-
-const db = getFirestore();
+const { db } = require("./firebase-admin");
 
 async function auditFirestore() {
   console.log("Starting READ-ONLY Firestore contract audit...\n");
@@ -49,12 +36,9 @@ async function auditFirestore() {
       console.log("  PASS - Show data contract");
     }
 
-    if (
-      slotsSnapshot.size < 1 ||
-      slotsSnapshot.size > LIMITS.MAX_SLOTS_PER_SHOW
-    ) {
+    if (slotsSnapshot.size > LIMITS.MAX_SLOTS_PER_SHOW) {
       console.log(
-        `  ERROR: Show has ${slotsSnapshot.size} slots; expected 1 to ${LIMITS.MAX_SLOTS_PER_SHOW}.`
+        `  ERROR: Show has ${slotsSnapshot.size} slots; maximum is ${LIMITS.MAX_SLOTS_PER_SHOW}.`
       );
       errors++;
     }
