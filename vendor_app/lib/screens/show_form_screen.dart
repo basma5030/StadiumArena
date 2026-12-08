@@ -73,7 +73,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
     try {
       String? encoded;
       if (Platform.isWindows && source == ImageSource.camera) {
-        final photo = await Navigator.of(context).push<XFile>(
+        final photo = await Navigator.of(context).push<dynamic>(
           MaterialPageRoute(
             builder: (_) => const CameraCaptureScreen(),
           ),
