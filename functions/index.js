@@ -78,16 +78,24 @@ async function sendToTokens(tokenDocuments, notification, data) {
 
 async function notifyVendor({ notificationId, title, body, type, showId, slotId, bookingId, seats }) {
   const eventRef = db.collection("vendorNotificationEvents").doc(notificationId);
-  try {
-    await eventRef.create({ createdAt: FieldValue.serverTimestamp() });
-  } catch (error) {
-    if (error.code === 6 || error.code === "already-exists") return;
-    throw error;
+  const existingEvent = await eventRef.get();
+  if (existingEvent.exists && existingEvent.get("sentAt")) return;
+
+  if (!existingEvent.exists) {
+    try {
+      await eventRef.create({
+        createdAt: FieldValue.serverTimestamp(),
+        status: "pending",
+      });
+    } catch (error) {
+      if (error.code !== 6 && error.code !== "already-exists") throw error;
+    }
   }
 
   try {
-    // Data-only on Android lets the background handler persist the inbox
-    // item and display a local notification on each installation.
+    // Keep an unsent marker so a retried invocation can resume after a crash.
+    // Data-only on Android lets the background handler persist the inbox item
+    // and display a local notification on each installation.
     await messaging.send({
       topic: "vendor_all_devices",
       data: Object.fromEntries(
@@ -115,8 +123,16 @@ async function notifyVendor({ notificationId, title, body, type, showId, slotId,
         },
       },
     });
+    await eventRef.set({
+      status: "sent",
+      sentAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
   } catch (error) {
-    await eventRef.delete();
+    await eventRef.set({
+      status: "pending",
+      lastError: String(error?.message || error).slice(0, 500),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
     throw error;
   }
 }
@@ -133,30 +149,39 @@ async function notifyCustomersForShow({ eventId, title, body, type, showId, show
   await Promise.all(userIds.map(async (uid) => {
     const userRef = db.collection("users").doc(uid);
     const inboxRef = userRef.collection("notifications").doc(notificationId);
-    try {
-      await inboxRef.create({
-        title, body, type, showId, showTitle, slotId: slotId || "",
-        route: type === "show_deleted" || type === "show_cancelled"
-          ? "notification_details" : "show_details",
-        createdAt: FieldValue.serverTimestamp(), isRead: false,
-      });
-    } catch (error) {
-      if (error.code === 6 || error.code === "already-exists") return;
-      throw error;
+    const existingNotification = await inboxRef.get();
+
+    if (existingNotification.exists && existingNotification.get("pushSentAt")) {
+      return;
     }
 
-    try {
-      const devices = await userRef.collection("devices").get();
-      await sendToTokens(devices.docs, { title, body }, {
-        type,
-        route: type === "show_deleted" || type === "show_cancelled"
-          ? "notification_details" : "show_details",
-        notificationId, showId, slotId: slotId || "", title, body, showTitle,
-      });
-    } catch (error) {
-      await inboxRef.delete();
-      throw error;
+    if (!existingNotification.exists) {
+      try {
+        await inboxRef.create({
+          title, body, type, showId, showTitle, slotId: slotId || "",
+          route: type === "show_deleted" || type === "show_cancelled"
+            ? "notification_details" : "show_details",
+          createdAt: FieldValue.serverTimestamp(), isRead: false,
+          deliveryStatus: "pending",
+        });
+      } catch (error) {
+        if (error.code !== 6 && error.code !== "already-exists") throw error;
+      }
     }
+
+    // Do not delete the inbox item on send failure. The retry can resume from
+    // this pending record instead of losing the customer's notification.
+    const devices = await userRef.collection("devices").get();
+    await sendToTokens(devices.docs, { title, body }, {
+      type,
+      route: type === "show_deleted" || type === "show_cancelled"
+        ? "notification_details" : "show_details",
+      notificationId, showId, slotId: slotId || "", title, body, showTitle,
+    });
+    await inboxRef.set({
+      deliveryStatus: "sent",
+      pushSentAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
   }));
 }
 
@@ -219,6 +244,9 @@ exports.onSlotUpdated = onDocumentUpdated({ document: "shows/{showId}/slots/{slo
   if (!fields.some((field) => !sameValue(before[field], after[field]))) return;
   const cancelled = after.status === "cancelled" && before.status !== "cancelled";
   const show = await db.collection("shows").doc(event.params.showId).get();
+  // A show-level cancellation already notifies every confirmed booking.
+  // Suppress the slot-level events produced by the same cancellation batch.
+  if (show.exists && show.get("status") === "cancelled") return;
   const showTitle = show.exists ? show.get("title") : "A show";
   const slotLabel = after.label || before.label || event.params.slotId;
   await notifyCustomersForShow({
