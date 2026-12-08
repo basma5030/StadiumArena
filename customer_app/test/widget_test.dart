@@ -1,30 +1,228 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:stadium_shared/stadium_shared.dart';
 
-import 'package:customer_app/main.dart';
+import 'package:customer_app/booking/booking_screen.dart';
+import 'package:customer_app/screens/show_details_screen.dart';
+import 'package:customer_app/screens/shows_list_screen.dart';
+
+Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
+  final shows = firestore.collection(FirestoreCollections.shows);
+
+  await shows.doc('demo-show-1').set({
+    'title': 'Champions Cup Final',
+    'description': 'Final match under the stadium lights.',
+    'imageBase64': '',
+    'showDate': DateTime(2026, 12, 12),
+    'status': ShowStatus.active,
+    'titleLowercase': 'champions cup final',
+    'createdAt': DateTime(2026, 12, 5),
+  });
+
+  await shows
+      .doc('demo-show-1')
+      .collection(FirestoreCollections.slots)
+      .doc('slot-1')
+      .set({
+        'label': '4:00 PM',
+        'startAt': DateTime(2026, 12, 12, 16, 0),
+        'totalSeats': StadiumLimits.totalSeats,
+        'bookedSeats': [1, 2],
+        'totalBooked': 2,
+        'status': SlotStatus.available,
+      });
+
+  await shows
+      .doc('demo-show-1')
+      .collection(FirestoreCollections.slots)
+      .doc('slot-2')
+      .set({
+        'label': '7:00 PM',
+        'startAt': DateTime(2026, 12, 12, 19, 0),
+        'totalSeats': StadiumLimits.totalSeats,
+        'bookedSeats': List<int>.generate(47, (i) => i + 1),
+        'totalBooked': 47,
+        'status': SlotStatus.full,
+      });
+
+  await shows
+      .doc('demo-show-1')
+      .collection(FirestoreCollections.slots)
+      .doc('slot-3')
+      .set({
+        'label': '9:00 PM',
+        'startAt': DateTime(2026, 12, 12, 21, 0),
+        'totalSeats': StadiumLimits.totalSeats,
+        'bookedSeats': <int>[],
+        'totalBooked': 0,
+        'status': SlotStatus.cancelled,
+      });
+
+  await shows.doc('demo-show-2').set({
+    'title': 'City Derby Night',
+    'description': 'Local rivals clash at Stadium Arena.',
+    'imageBase64': '',
+    'showDate': DateTime(2026, 12, 15),
+    'status': ShowStatus.active,
+    'titleLowercase': 'city derby night',
+    'createdAt': DateTime(2026, 12, 4),
+  });
+
+  await shows.doc('cancelled-show').set({
+    'title': 'Cancelled Friendly',
+    'description': 'Should not be shown to customers.',
+    'imageBase64': '',
+    'showDate': DateTime(2026, 12, 20),
+    'status': ShowStatus.cancelled,
+    'titleLowercase': 'cancelled friendly',
+    'createdAt': DateTime(2026, 12, 6),
+  });
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  late FakeFirebaseFirestore firestore;
+  late ShowService showService;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  setUp(() {
+    firestore = FakeFirebaseFirestore();
+    showService = ShowService(firestore: firestore);
   });
+
+  testWidgets('ShowsListScreen shows empty message when no active shows exist', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: ShowsListScreen(showService: showService)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No shows available'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ShowsListScreen displays active shows, filters search, and opens details',
+    (tester) async {
+      await _seedMockShows(firestore);
+
+      await tester.pumpWidget(
+        MaterialApp(home: ShowsListScreen(showService: showService)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Champions Cup Final'), findsOneWidget);
+      expect(find.text('Cancelled Friendly'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('City Derby Night'),
+        300,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('City Derby Night'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'derby');
+      await tester.pump();
+
+      expect(find.text('City Derby Night'), findsOneWidget);
+      expect(find.text('Champions Cup Final'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'unknown match');
+      await tester.pump();
+
+      expect(find.text('No shows match your search'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pump();
+
+      expect(find.text('Champions Cup Final'), findsOneWidget);
+
+      await tester.tap(find.text('Champions Cup Final'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Show Details'), findsOneWidget);
+      expect(find.text('Available Time Slots'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ShowDetailsScreen displays slots and triggers onSlotSelected only for available slots',
+    (tester) async {
+      await _seedMockShows(firestore);
+
+      ShowModel? selectedShow;
+      SlotModel? selectedSlot;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ShowDetailsScreen(
+            showId: 'demo-show-1',
+            showService: showService,
+            onSlotSelected: (show, slot) {
+              selectedShow = show;
+              selectedSlot = slot;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Champions Cup Final'), findsOneWidget);
+      expect(find.text('4:00 PM'), findsOneWidget);
+      expect(find.text('Available Seats: 45'), findsOneWidget);
+      expect(find.text('Available'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('7:00 PM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Full'), findsOneWidget);
+      await tester.tap(find.text('7:00 PM'));
+      await tester.pump();
+      expect(selectedSlot, isNull);
+
+      await tester.ensureVisible(find.text('9:00 PM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelled'), findsOneWidget);
+      await tester.tap(find.text('9:00 PM'));
+      await tester.pump();
+      expect(selectedSlot, isNull);
+
+      await tester.ensureVisible(find.text('4:00 PM'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('4:00 PM'));
+      await tester.pump();
+
+      expect(selectedShow?.id, 'demo-show-1');
+      expect(selectedSlot?.id, 'slot-1');
+    },
+  );
+
+  testWidgets('selecting an available slot opens the real booking screen', (
+    tester,
+  ) async {
+    await _seedMockShows(firestore);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShowsListScreen(
+          showService: showService,
+          bookingService: BookingService(firestore: firestore),
+          userId: 'customer-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Champions Cup Final'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('4:00 PM'));
+    await tester.tap(find.text('4:00 PM'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BookingScreen), findsOneWidget);
+    expect(find.text('Champions Cup Final · 4:00 PM'), findsOneWidget);
+    expect(find.text('45 of 47 seats available'), findsOneWidget);
+  });
+
 }

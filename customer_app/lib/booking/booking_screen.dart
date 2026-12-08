@@ -5,23 +5,11 @@ import 'package:stadium_shared/stadium_shared.dart';
 
 import 'booking_controller.dart';
 
-/// Seat selection and booking for one slot (Member 5).
+/// Seat selection and booking for one slot.
 ///
-/// Opened from the show details screen (Member 3):
-///
-/// ```dart
-/// Navigator.of(context).push(MaterialPageRoute(
-///   builder: (_) => BookingScreen(
-///     showId: show.id,
-///     slotId: slot.id,
-///     showTitle: show.title,
-///     slotLabel: slot.label,
-///   ),
-/// ));
-/// ```
-///
-/// [userId] defaults to the signed-in Firebase user.
-class BookingScreen extends StatelessWidget {
+/// If no account exists, customers can continue with an anonymous Firebase
+/// session. Firestore rules use that UID to protect each booking document.
+class BookingScreen extends StatefulWidget {
   const BookingScreen({
     super.key,
     required this.showId,
@@ -30,6 +18,7 @@ class BookingScreen extends StatelessWidget {
     this.slotLabel,
     this.userId,
     this.bookingService,
+    this.auth,
   });
 
   final String showId;
@@ -38,26 +27,94 @@ class BookingScreen extends StatelessWidget {
   final String? slotLabel;
   final String? userId;
   final BookingService? bookingService;
+  final FirebaseAuth? auth;
+
+  @override
+  State<BookingScreen> createState() => _BookingScreenState();
+}
+
+class _BookingScreenState extends State<BookingScreen> {
+  bool _signingIn = false;
+  String? _authError;
+
+  FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
+
+  Future<void> _continueAsGuest() async {
+    setState(() {
+      _signingIn = true;
+      _authError = null;
+    });
+
+    try {
+      await _auth.signInAnonymously();
+    } on FirebaseAuthException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _authError = error.code == 'operation-not-allowed'
+            ? 'Guest booking is disabled in Firebase Authentication. '
+                'Enable the Anonymous sign-in provider.'
+            : 'Could not start a guest session: ${error.message ?? error.code}';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _authError = 'Could not start a guest session: $error');
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final uid = userId ?? FirebaseAuth.instance.currentUser?.uid;
+    final uid = widget.userId ?? _auth.currentUser?.uid;
 
     if (uid == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Book seats')),
-        body: const Center(child: Text('Please sign in to book seats.')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.account_circle_outlined, size: 48),
+                const SizedBox(height: 12),
+                const Text(
+                  'Continue as a guest to reserve seats.',
+                  textAlign: TextAlign.center,
+                ),
+                if (_authError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _authError!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _signingIn ? null : _continueAsGuest,
+                  child: _signingIn
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Continue as guest'),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 
     return ChangeNotifierProvider<BookingController>(
       create: (_) => BookingController(
-        service: bookingService ?? BookingService(),
-        showId: showId,
-        slotId: slotId,
+        service: widget.bookingService ?? BookingService(),
+        showId: widget.showId,
+        slotId: widget.slotId,
         userId: uid,
       ),
-      child: _BookingView(showTitle: showTitle, slotLabel: slotLabel),
+      child: _BookingView(showTitle: widget.showTitle, slotLabel: widget.slotLabel),
     );
   }
 }
@@ -110,17 +167,13 @@ class _BookingView extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = context.watch<BookingController>();
 
-    // Show notices produced by live updates (seat taken by someone else).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (context.mounted && !controller.submitting) {
         _showNotice(context, controller);
       }
     });
 
-    final title = [
-      if (showTitle != null) showTitle!,
-      if (slotLabel != null) slotLabel!,
-    ].join(' · ');
+    final title = [showTitle, slotLabel].whereType<String>().join(' · ');
 
     return Scaffold(
       appBar: AppBar(title: Text(title.isEmpty ? 'Book seats' : title)),
