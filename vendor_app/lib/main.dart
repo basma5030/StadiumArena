@@ -13,6 +13,7 @@ import 'notifications/booking_notifier.dart';
 import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
 import 'screens/show_details_screen.dart';
+import 'screens/slot_seats_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,6 +66,19 @@ void _openVendorNotification(Map<String, dynamic> data) {
   final showId = data['showId']?.toString() ?? '';
   final navigator = vendorNavigatorKey.currentState;
   if (showId.isEmpty || navigator == null) return;
+  final slotId = data['slotId']?.toString() ?? '';
+  if (slotId.isNotEmpty) {
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SlotSeatsScreen(
+          showId: showId,
+          showTitle: data['showTitle']?.toString() ?? 'Show seats',
+          slotId: slotId,
+        ),
+      ),
+    );
+    return;
+  }
   navigator.push(
     MaterialPageRoute<void>(
       builder: (_) => ShowDetailsScreen(showId: showId),
