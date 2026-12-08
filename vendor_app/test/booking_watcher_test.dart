@@ -10,6 +10,7 @@ import 'package:vendor_app/notifications/booking_watcher.dart';
 import 'fakes.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeFirebaseFirestore firestore;
   late ShowService shows;
   late BookingService bookings;
@@ -19,6 +20,7 @@ void main() {
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     firestore = FakeFirebaseFirestore();
     shows = ShowService(firestore: firestore);
     bookings = BookingService(firestore: firestore);
