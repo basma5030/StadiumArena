@@ -1,0 +1,233 @@
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+const {
+  onDocumentCreated,
+  onDocumentUpdated,
+  onDocumentDeleted,
+} = require("firebase-functions/v2/firestore");
+const { setGlobalOptions } = require("firebase-functions/v2");
+const logger = require("firebase-functions/logger");
+
+initializeApp();
+setGlobalOptions({ region: "europe-west1", maxInstances: 10 });
+
+const db = getFirestore();
+const messaging = getMessaging();
+
+function safeId(value) {
+  return String(value).replaceAll("/", "_").slice(0, 1400);
+}
+function asString(value) {
+  return value == null ? "" : String(value);
+}
+function sameValue(left, right) {
+  if (left?.toMillis && right?.toMillis) {
+    return left.toMillis() === right.toMillis();
+  }
+  return left === right;
+}
+
+async function sendToTokens(tokenDocuments, notification, data) {
+  const validDocs = tokenDocuments.filter((doc) => {
+    const token = doc.get("token");
+    return typeof token === "string" && token.length > 20;
+  });
+  for (let offset = 0; offset < validDocs.length; offset += 500) {
+    const group = validDocs.slice(offset, offset + 500);
+    try {
+      const result = await messaging.sendEachForMulticast({
+        tokens: group.map((doc) => doc.get("token")),
+        notification,
+        data: Object.fromEntries(
+          Object.entries(data).map(([key, value]) => [key, asString(value)]),
+        ),
+        android: {
+          priority: "high",
+          notification: {
+            channelId: "stadium_alerts",
+            sound: "default",
+            clickAction: "FLUTTER_NOTIFICATION_CLICK",
+          },
+        },
+        apns: {
+          payload: { aps: { sound: "default" } },
+        },
+      });
+      const cleanup = [];
+      result.responses.forEach((response, index) => {
+        if (!response.success && [
+          "messaging/registration-token-not-registered",
+          "messaging/invalid-registration-token",
+        ].includes(response.error?.code)) {
+          cleanup.push(group[index].ref.delete());
+        }
+      });
+      await Promise.all(cleanup);
+      const failed = result.responses.filter((response) => !response.success);
+      if (failed.length) logger.warn("Some push deliveries failed", {
+        successCount: result.successCount,
+        failureCount: result.failureCount,
+      });
+    } catch (error) {
+      logger.error("FCM multicast failed", error);
+      throw error;
+    }
+  }
+}
+
+async function notifyVendor({ notificationId, title, body, type, showId, slotId, bookingId, seats }) {
+  const eventRef = db.collection("vendorNotificationEvents").doc(notificationId);
+  try {
+    await eventRef.create({ createdAt: FieldValue.serverTimestamp() });
+  } catch (error) {
+    if (error.code === 6 || error.code === "already-exists") return;
+    throw error;
+  }
+
+  try {
+    // Data-only on Android lets the background handler persist the inbox
+    // item and display a local notification on each installation.
+    await messaging.send({
+      topic: "vendor_all_devices",
+      data: Object.fromEntries(
+        Object.entries({
+          type,
+          route: "vendor_booking",
+          notificationId,
+          showId,
+          slotId: slotId || "",
+          bookingId: bookingId || "",
+          seats: JSON.stringify(seats || []),
+          title,
+          body,
+        }).map(([key, value]) => [key, asString(value)]),
+      ),
+      android: { priority: "high" },
+      apns: {
+        headers: { "apns-priority": "10" },
+        payload: {
+          aps: {
+            "content-available": 1,
+            alert: { title, body },
+            sound: "default",
+          },
+        },
+      },
+    });
+  } catch (error) {
+    await eventRef.delete();
+    throw error;
+  }
+}
+async function notifyCustomersForShow({ eventId, title, body, type, showId, showTitle, slotId }) {
+  let query = db.collection("bookings").where("showId", "==", showId);
+  if (slotId) query = query.where("slotId", "==", slotId);
+  const bookings = await query.get();
+  const userIds = [...new Set(bookings.docs
+    .filter((doc) => doc.get("status") === "confirmed")
+    .map((doc) => doc.get("userId"))
+    .filter((uid) => typeof uid === "string" && uid.length > 0))];
+
+  const notificationId = safeId(eventId);
+  await Promise.all(userIds.map(async (uid) => {
+    const userRef = db.collection("users").doc(uid);
+    const inboxRef = userRef.collection("notifications").doc(notificationId);
+    try {
+      await inboxRef.create({
+        title, body, type, showId, showTitle, slotId: slotId || "",
+        route: type === "show_deleted" || type === "show_cancelled"
+          ? "notification_details" : "show_details",
+        createdAt: FieldValue.serverTimestamp(), isRead: false,
+      });
+    } catch (error) {
+      if (error.code === 6 || error.code === "already-exists") return;
+      throw error;
+    }
+
+    try {
+      const devices = await userRef.collection("devices").get();
+      await sendToTokens(devices.docs, { title, body }, {
+        type,
+        route: type === "show_deleted" || type === "show_cancelled"
+          ? "notification_details" : "show_details",
+        notificationId, showId, slotId: slotId || "", title, body, showTitle,
+      });
+    } catch (error) {
+      await inboxRef.delete();
+      throw error;
+    }
+  }));
+}
+
+exports.onBookingCreated = onDocumentCreated({ document: "bookings/{bookingId}", retry: true }, async (event) => {
+  const booking = event.data?.data();
+  if (!booking || booking.status !== "confirmed") return;
+  const [showSnapshot, slotSnapshot] = await Promise.all([
+    db.collection("shows").doc(booking.showId).get(),
+    db.collection("shows").doc(booking.showId)
+      .collection("slots").doc(booking.slotId).get(),
+  ]);
+  const showTitle = showSnapshot.exists ? showSnapshot.get("title") : "A show";
+  const slotLabel = slotSnapshot.exists ? slotSnapshot.get("label") : booking.slotId;
+  await notifyVendor({
+    notificationId: safeId(`booking_${event.params.bookingId}`),
+    title: "New seat booking",
+    body: `${showTitle} · ${slotLabel}: seats ${(booking.seats || []).join(", ")} booked.`,
+    type: "booking_created", showId: booking.showId, slotId: booking.slotId,
+    bookingId: event.params.bookingId, seats: booking.seats || [],
+  });
+});
+
+exports.onShowUpdated = onDocumentUpdated({ document: "shows/{showId}", retry: true }, async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!before || !after) return;
+  const fields = ["title", "description", "showDate", "imageBase64", "status"];
+  if (!fields.some((field) => !sameValue(before[field], after[field]))) return;
+
+  const cancelled = after.status === "cancelled" && before.status !== "cancelled";
+  const showTitle = after.title || before.title || "A show";
+  await notifyCustomersForShow({
+    eventId: `show_${event.id}`,
+    title: cancelled ? "Show cancelled" : "Show updated",
+    body: cancelled
+      ? `${showTitle} has been cancelled by the vendor.`
+      : `${showTitle} has new details. Open the app to review the changes.`,
+    type: cancelled ? "show_cancelled" : "show_updated",
+    showId: event.params.showId, showTitle,
+  });
+});
+
+exports.onShowDeleted = onDocumentDeleted({ document: "shows/{showId}", retry: true }, async (event) => {
+  const before = event.data?.data();
+  if (!before) return;
+  const showTitle = before.title || "A show";
+  await notifyCustomersForShow({
+    eventId: `show_deleted_${event.id}`,
+    title: "Show deleted",
+    body: `${showTitle} has been removed by the vendor.`,
+    type: "show_deleted", showId: event.params.showId, showTitle,
+  });
+});
+
+exports.onSlotUpdated = onDocumentUpdated({ document: "shows/{showId}/slots/{slotId}", retry: true }, async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  if (!before || !after) return;
+  const fields = ["label", "startAt", "status"];
+  if (!fields.some((field) => !sameValue(before[field], after[field]))) return;
+  const cancelled = after.status === "cancelled" && before.status !== "cancelled";
+  const show = await db.collection("shows").doc(event.params.showId).get();
+  const showTitle = show.exists ? show.get("title") : "A show";
+  const slotLabel = after.label || before.label || event.params.slotId;
+  await notifyCustomersForShow({
+    eventId: `slot_${event.id}`,
+    title: cancelled ? "Time slot cancelled" : "Time slot updated",
+    body: cancelled
+      ? `${showTitle} · ${slotLabel} has been cancelled.`
+      : `${showTitle} · ${slotLabel} has changed. Open the app for details.`,
+    type: cancelled ? "show_cancelled" : "show_updated",
+    showId: event.params.showId, showTitle, slotId: event.params.slotId,
+  });
+});

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
@@ -6,9 +9,10 @@ import 'package:stadium_shared/stadium_shared.dart';
 import 'app.dart';
 import 'config.dart';
 import 'firebase_options.dart';
-import 'notifications/booking_background_service.dart';
 import 'notifications/booking_notifier.dart';
 import 'notifications/booking_summary.dart';
+import 'notifications/vendor_notification_service.dart';
+import 'screens/show_details_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,11 +21,15 @@ Future<void> main() async {
   // Emulator settings: see config.dart.
   configureFirestore();
 
-  // Real-time booking notifications, also while the app is closed
-  // (Android foreground service). Never block the UI on it.
-  BookingBackgroundService.start().catchError(
-    (Object error) => debugPrint('Booking notifications not started: $error'),
+  FirebaseMessaging.onBackgroundMessage(
+    vendorFirebaseMessagingBackgroundHandler,
   );
+  final notificationService = VendorNotificationService();
+  final notificationInitialization = notificationService
+      .initialize(onTap: _openVendorNotification)
+      .catchError((Object error) {
+        debugPrint('Vendor push notifications unavailable: $error');
+      });
 
   final showService = ShowService();
 
@@ -35,6 +43,7 @@ Future<void> main() async {
   _lifecycleListener = AppLifecycleListener(
     onHide: () => leftAt = DateTime.now(),
     onShow: () {
+      unawaited(notificationService.refresh());
       final away = leftAt == null ? null : DateTime.now().difference(leftAt!);
       leftAt = null;
       if (away != null && away > const Duration(seconds: 30)) {
@@ -44,7 +53,25 @@ Future<void> main() async {
   );
 
   // No vendor login: the app opens directly on the shows list.
-  runApp(VendorApp(showService: showService));
+  runApp(VendorApp(
+    showService: showService,
+    notificationService: notificationService,
+  ));
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    await notificationInitialization;
+    await notificationService.handleInitialMessage();
+  });
+}
+
+void _openVendorNotification(Map<String, dynamic> data) {
+  final showId = data['showId']?.toString() ?? '';
+  final navigator = vendorNavigatorKey.currentState;
+  if (showId.isEmpty || navigator == null) return;
+  navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => ShowDetailsScreen(showId: showId),
+    ),
+  );
 }
 
 // Kept in a global so it lives as long as the app.

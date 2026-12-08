@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../booking/booking_screen.dart';
 import '../services/auth_service.dart';
+import '../services/customer_notification_service.dart';
 import '../widgets/show_image.dart';
+import 'customer_notification_details_screen.dart';
+import 'customer_notifications_screen.dart';
 import 'show_details_screen.dart';
 import 'sign_in_screen.dart';
 import 'sign_up_screen.dart';
@@ -18,6 +22,7 @@ class ShowsListScreen extends StatefulWidget {
     this.bookingService,
     this.userId,
     this.authService,
+    this.notificationService,
     this.enableBooking = true,
   });
 
@@ -25,6 +30,7 @@ class ShowsListScreen extends StatefulWidget {
   final BookingService? bookingService;
   final String? userId;
   final AuthService? authService;
+  final CustomerNotificationService? notificationService;
   final bool enableBooking;
 
   @override
@@ -76,11 +82,67 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     if (mounted) setState(() => _currentUser = authService.currentUser);
   }
 
+  void _openNotification(Map<String, dynamic> data) {
+    final route = data['route']?.toString() ?? '';
+    final showId = data['showId']?.toString() ?? '';
+    if (route == 'show_details' && showId.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ShowDetailsScreen(
+            showId: showId,
+            showService: _service,
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerNotificationDetailsScreen(
+          title: data['title']?.toString() ?? 'Stadium Arena',
+          body: data['body']?.toString() ?? 'You have a show update.',
+        ),
+      ),
+    );
+  }
+
+  Widget _notificationsAction() {
+    final user = _currentUser;
+    if (user == null) return const SizedBox.shrink();
+    final notifications = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('notifications');
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: notifications.where('isRead', isEqualTo: false).snapshots(),
+      builder: (context, snapshot) {
+        final count = snapshot.data?.docs.length ?? 0;
+        return IconButton(
+          tooltip: 'Notifications',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CustomerNotificationsScreen(
+                userId: user.uid,
+                onOpen: _openNotification,
+              ),
+            ),
+          ),
+          icon: Badge(
+            isLabelVisible: count > 0,
+            label: Text('$count'),
+            child: const Icon(Icons.notifications_outlined),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _signOut() async {
     final authService = widget.authService;
     if (authService == null || _signingOut) return;
     setState(() => _signingOut = true);
     try {
+      await widget.notificationService?.unregisterCurrentDevice();
       await authService.signOut();
     } catch (_) {
       if (mounted) {
@@ -163,7 +225,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
         title: const Text('Shows'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
-        actions: _authActions(),
+        actions: [..._authActions(), _notificationsAction()],
       ),
       body: Column(
         children: [
