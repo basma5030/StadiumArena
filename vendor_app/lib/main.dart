@@ -65,7 +65,14 @@ Future<void> main() async {
 void _openVendorNotification(Map<String, dynamic> data) {
   final showId = data['showId']?.toString() ?? '';
   final navigator = vendorNavigatorKey.currentState;
-  if (showId.isEmpty || navigator == null) return;
+  if (navigator == null) return;
+
+  // Registration notifications have no showId; return to the Vendor home.
+  if (data['route']?.toString() == 'vendor_home' || showId.isEmpty) {
+    navigator.popUntil((route) => route.isFirst);
+    return;
+  }
+
   final slotId = data['slotId']?.toString() ?? '';
   if (slotId.isNotEmpty) {
     navigator.push(
