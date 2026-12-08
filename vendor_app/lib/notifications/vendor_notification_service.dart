@@ -14,7 +14,7 @@ class VendorNotificationService extends ChangeNotifier {
   VendorNotificationService({
     FirebaseMessaging? messaging,
     FlutterLocalNotificationsPlugin? localNotifications,
-  }) : _messaging = messaging ?? FirebaseMessaging.instance,
+  }) : _messagingOverride = messaging,
        _localNotifications =
            localNotifications ?? FlutterLocalNotificationsPlugin();
 
@@ -23,7 +23,9 @@ class VendorNotificationService extends ChangeNotifier {
   static const String channelId = 'stadium_alerts';
   static const String channelName = 'Stadium Arena alerts';
 
-  final FirebaseMessaging _messaging;
+  final FirebaseMessaging? _messagingOverride;
+  FirebaseMessaging get _messaging =>
+      _messagingOverride ?? FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications;
   final List<VendorNotification> _items = [];
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
@@ -86,8 +88,8 @@ class VendorNotificationService extends ChangeNotifier {
       _onOpenedMessage,
     );
 
-    final launchDetails =
-        await _localNotifications.getNotificationAppLaunchDetails();
+    final launchDetails = await _localNotifications
+        .getNotificationAppLaunchDetails();
     final payload = launchDetails?.notificationResponse?.payload;
     if (launchDetails?.didNotificationLaunchApp == true &&
         payload != null &&
@@ -162,11 +164,12 @@ class VendorNotificationService extends ChangeNotifier {
       if (decoded is List) {
         _items
           ..clear()
-          ..addAll(decoded.whereType<Map>().map(
-            (item) => VendorNotification.fromJson(
-              Map<String, dynamic>.from(item),
+          ..addAll(
+            decoded.whereType<Map>().map(
+              (item) =>
+                  VendorNotification.fromJson(Map<String, dynamic>.from(item)),
             ),
-          ));
+          );
       }
     } catch (error) {
       debugPrint('Could not read vendor notification history: $error');
@@ -235,11 +238,12 @@ Future<void> vendorFirebaseMessagingBackgroundHandler(
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        items.addAll(decoded.whereType<Map>().map(
-          (value) => VendorNotification.fromJson(
-            Map<String, dynamic>.from(value),
+        items.addAll(
+          decoded.whereType<Map>().map(
+            (value) =>
+                VendorNotification.fromJson(Map<String, dynamic>.from(value)),
           ),
-        ));
+        );
       }
     } catch (_) {
       // Start a clean local inbox if the stored payload is corrupted.
@@ -264,9 +268,10 @@ Future<void> vendorFirebaseMessagingBackgroundHandler(
       iOS: DarwinInitializationSettings(),
     ),
   );
-  final android = plugin.resolvePlatformSpecificImplementation<
-    AndroidFlutterLocalNotificationsPlugin
-  >();
+  final android = plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
   await android?.createNotificationChannel(
     const AndroidNotificationChannel(
       VendorNotificationService.channelId,
@@ -316,11 +321,14 @@ class VendorNotification {
     return VendorNotification(
       id: message.data['notificationId']?.toString().isNotEmpty == true
           ? message.data['notificationId'].toString()
-          : message.messageId ?? DateTime.now().microsecondsSinceEpoch.toString(),
-      title: message.notification?.title ??
-          message.data['title']?.toString() ?? '',
-      body: message.notification?.body ??
-          message.data['body']?.toString() ?? '',
+          : message.messageId ??
+                DateTime.now().microsecondsSinceEpoch.toString(),
+      title:
+          message.notification?.title ??
+          message.data['title']?.toString() ??
+          '',
+      body:
+          message.notification?.body ?? message.data['body']?.toString() ?? '',
       data: Map<String, dynamic>.from(message.data),
       receivedAt: message.sentTime ?? DateTime.now(),
       isRead: false,
@@ -333,7 +341,8 @@ class VendorNotification {
       title: json['title'] as String? ?? '',
       body: json['body'] as String? ?? '',
       data: Map<String, dynamic>.from(json['data'] as Map? ?? const {}),
-      receivedAt: DateTime.tryParse(json['receivedAt'] as String? ?? '') ??
+      receivedAt:
+          DateTime.tryParse(json['receivedAt'] as String? ?? '') ??
           DateTime.now(),
       isRead: json['isRead'] as bool? ?? false,
     );

@@ -6,15 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:stadium_shared/stadium_shared.dart';
 import 'package:vendor_app/app.dart';
+import 'package:vendor_app/notifications/vendor_notification_service.dart';
 import 'package:vendor_app/services/show_image_service.dart';
-
 
 void main() {
   group('Vendor app', () {
     testWidgets('opens directly on the shows list (no login)', (tester) async {
       final firestore = FakeFirebaseFirestore();
       await tester.pumpWidget(
-        VendorApp(showService: ShowService(firestore: firestore)),
+        VendorApp(
+          showService: ShowService(firestore: firestore),
+          notificationService: VendorNotificationService(),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -38,7 +41,10 @@ void main() {
       );
 
       await tester.pumpWidget(
-        VendorApp(showService: service),
+        VendorApp(
+          showService: service,
+          notificationService: VendorNotificationService(),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -69,7 +75,10 @@ void main() {
 
       final result = compressImageToBase64(png);
 
-      expect(result.length, lessThanOrEqualTo(StadiumLimits.maxImageBase64Bytes));
+      expect(
+        result.length,
+        lessThanOrEqualTo(StadiumLimits.maxImageBase64Bytes),
+      );
       expect(img.decodeJpg(base64Decode(result)), isNotNull);
     });
 

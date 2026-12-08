@@ -82,10 +82,10 @@ class CustomerNotificationService {
       (message) => onNotificationTap?.call(message.data),
     );
     _tokenSubscription = _messaging.onTokenRefresh.listen(_registerToken);
-    _authSubscription = _auth.authStateChanges.listen(_onAuthChanged);
+    _authSubscription = _auth.authStateChanges().listen(_onAuthChanged);
 
-    final launchDetails =
-        await _localNotifications.getNotificationAppLaunchDetails();
+    final launchDetails = await _localNotifications
+        .getNotificationAppLaunchDetails();
     final payload = launchDetails?.notificationResponse?.payload;
     if (launchDetails?.didNotificationLaunchApp == true &&
         payload != null &&

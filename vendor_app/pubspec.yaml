@@ -38,7 +38,7 @@ dependencies:
   firebase_core: ^5.2.0
   cloud_firestore: ^7.2.0
   firebase_auth: ^7.1.0
-  firebase_messaging: ^16.1.0
+  firebase_messaging: 17.1.0
   # State management (project decision: Provider).
   provider: ^6.1.2
   # Pick show image from Gallery / Camera.
