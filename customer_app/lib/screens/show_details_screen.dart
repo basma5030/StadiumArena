@@ -2,11 +2,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
+//using stateful widgets for dynamic updates
 class ShowDetailsScreen extends StatefulWidget {
   final String showId;
   final ShowService? showService;
 
-  // Handoff to Member 4's SeatGrid / Member 5's booking flow
+  //seat grid to be implemented
   final void Function(ShowModel show, SlotModel slot)?
   onSlotSelected;
 
@@ -26,14 +27,16 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
   late final ShowService _service;
 
   late Future<ShowModel?> _showFuture;
+  late final Stream<List<SlotModel>> _slotsStream;
 
   @override
   void initState() {
     super.initState();
     _service = widget.showService ?? ShowService();
 
-    // Fetch show once and cache the Future
+    // Fetch show once and cache the Future and slots stream
     _showFuture = _service.getShow(widget.showId);
+    _slotsStream = _service.watchSlots(widget.showId);
   }
 
   @override
@@ -41,6 +44,8 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Show Details'),
+        backgroundColor: Colors.blue,
+        foregroundColor: Colors.white,
       ),
       body: FutureBuilder<ShowModel?>(
         future: _showFuture,
@@ -53,7 +58,7 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
             );
           }
 
-          // Error
+          // Error state
           if (snapshot.hasError) {
             return const Center(
               child: Text('Failed to load show details'),
@@ -62,6 +67,7 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
 
           final show = snapshot.data;
 
+          //no show found
           if (show == null) {
             return const Center(
               child: Text('Show not found'),
@@ -73,22 +79,31 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Show banner
-                Image.network(
-                  show.imageUrl,
-                  height: 250,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                  const SizedBox(
-                    height: 250,
-                    child: Center(
-                      child: Icon(
-                        Icons.image_not_supported,
-                        size: 50,
+                show.imageUrl.trim().isEmpty
+                    ? const SizedBox(
+                        height: 250,
+                        child: Center(
+                          child: Icon(
+                            Icons.image_not_supported,
+                            size: 50,
+                          ),
+                        ),
+                      )
+                    : Image.network(
+                        show.imageUrl,
+                        height: 250,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox(
+                          height: 250,
+                          child: Center(
+                            child: Icon(
+                              Icons.image_not_supported,
+                              size: 50,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
 
                 // Show information
                 Padding(
@@ -130,9 +145,9 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
 
                       const SizedBox(height: 12),
 
-                      // Real-time slots
+                      // Real-time slots from stream
                       StreamBuilder<List<SlotModel>>(
-                        stream: _service.watchSlots(widget.showId),
+                        stream: _slotsStream,
                         builder: (context, slotSnapshot) {
                           // Loading slots
                           if (slotSnapshot.connectionState ==
@@ -142,7 +157,7 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
                             );
                           }
 
-                          // Error
+                          // Error; failed to load time slots
                           if (slotSnapshot.hasError) {
                             return const Text(
                               'Failed to load time slots',
@@ -152,7 +167,7 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
                           final slots =
                               slotSnapshot.data ?? [];
 
-                          // Empty
+                          // Empty / no time slots
                           if (slots.isEmpty) {
                             return const Text(
                               'No time slots available',
@@ -195,7 +210,7 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
                                   ? Colors.orange
                                   : Colors.green;
 
-                              // IMPORTANT: Return the widget
+                              // Return the widget
                               return Card(
                                 margin: const EdgeInsets.only(
                                   bottom: 12,

@@ -1,7 +1,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../services/mock_notification_service.dart';
+//import '../services/notification_service.dart';
 import '../widgets/notification_tile.dart';
 
 class NotificationsScreen extends StatelessWidget {
@@ -9,7 +9,7 @@ class NotificationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final service = MockNotificationService.instance;
+   // final service = notificationService.instance;
 
     return Scaffold(
       appBar: AppBar(

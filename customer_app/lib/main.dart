@@ -5,7 +5,7 @@ import 'firebase_options.dart';
 import 'screens/shows_list_screen.dart';
 import 'services/mock_show_service.dart';
 
-// Set to false (or pass --dart-define=USE_MOCK_DATA=false) to use real Firestore.
+
 const bool _useMockData = bool.fromEnvironment(
   'USE_MOCK_DATA',
   defaultValue: true,

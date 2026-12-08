@@ -40,8 +40,9 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shows'),
+        backgroundColor: Colors.blue,
+        foregroundColor: Colors.white,
       ),
-
       body: Column(
         children: [
           // Search bar
@@ -170,21 +171,29 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                           crossAxisAlignment:
                           CrossAxisAlignment.start,
                           children: [
-                            Image.network(
-                              show.imageUrl,
-                              height: 200,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                              const SizedBox(
-                                height: 200,
-                                child: Center(
-                                  child: Icon(
-                                    Icons.image_not_supported,
+                            show.imageUrl.trim().isEmpty
+                                ? const SizedBox(
+                                    height: 200,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.image_not_supported,
+                                      ),
+                                    ),
+                                  )
+                                : Image.network(
+                                    show.imageUrl,
+                                    height: 200,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const SizedBox(
+                                      height: 200,
+                                      child: Center(
+                                        child: Icon(
+                                          Icons.image_not_supported,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ),
 
                             Padding(
                               padding: const EdgeInsets.all(16),

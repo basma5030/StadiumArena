@@ -52,7 +52,7 @@ class ShowService {
       throw ArgumentError('A show must have at least one slot.');
     }
 
-    if (slots.length > 500) {
+    if (slots.length > 499) {
       throw ArgumentError('Too many slots for one batch.');
     }
 
