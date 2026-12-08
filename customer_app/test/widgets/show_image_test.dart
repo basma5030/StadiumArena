@@ -21,7 +21,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: ShowImage(imageBase64: 'not-valid-base64', width: 120, height: 80),
+          body: ShowImage(imageBase64: '%%%not-valid-base64%%%', width: 120, height: 80),
         ),
       ),
     );
