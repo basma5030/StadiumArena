@@ -20,6 +20,9 @@ async function sendCustomerPushToDevices({
     return typeof token === "string" && token.length > 20;
   });
 
+  let sentCount = 0;
+  let invalidCount = 0;
+
   await Promise.all(validDocs.map(async (deviceDoc) => {
     const deliveryRef = inboxRef.collection("_deliveries").doc(safeId(deviceDoc.id));
     const existingDelivery = await deliveryRef.get();
@@ -52,6 +55,7 @@ async function sendCustomerPushToDevices({
         status: "sent",
         sentAt: FieldValue.serverTimestamp(),
       }, { merge: true });
+      sentCount++;
     } catch (error) {
       if ([
         "messaging/registration-token-not-registered",
@@ -64,6 +68,7 @@ async function sendCustomerPushToDevices({
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true }),
         ]);
+        invalidCount++;
         return;
       }
       logger.error("Push delivery failed for a customer device", {
@@ -73,6 +78,12 @@ async function sendCustomerPushToDevices({
       throw error;
     }
   }));
+
+  return {
+    attemptedCount: validDocs.length,
+    sentCount,
+    invalidCount,
+  };
 }
 
 async function sendVendorPush({ eventRef, payload, messaging, FieldValue }) {
