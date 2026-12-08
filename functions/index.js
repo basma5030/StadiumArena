@@ -39,7 +39,7 @@ async function sendToTokens(tokenDocuments, notification, data, inboxRef) {
   });
 }
 
-async function notifyVendor({ notificationId, title, body, type, showId, slotId, bookingId, seats }) {
+async function notifyVendor({ notificationId, title, body, type, showId, showTitle, slotId, slotLabel, bookingId, seats }) {
   const eventRef = db.collection("vendorNotificationEvents").doc(notificationId);
   // Data-only on Android lets the background handler persist the inbox item
   // and display a local notification on each installation.
@@ -51,6 +51,8 @@ async function notifyVendor({ notificationId, title, body, type, showId, slotId,
         route: "vendor_booking",
         notificationId,
         showId,
+        showTitle: showTitle || "A show",
+        slotLabel: slotLabel || "",
         slotId: slotId || "",
         bookingId: bookingId || "",
         seats: JSON.stringify(seats || []),
@@ -145,7 +147,8 @@ exports.onBookingCreated = onDocumentCreated({ document: "bookings/{bookingId}",
     notificationId: safeId(`booking_${event.params.bookingId}`),
     title: "New seat booking",
     body: `${showTitle} · ${slotLabel}: seats ${(booking.seats || []).join(", ")} booked.`,
-    type: "booking_created", showId: booking.showId, slotId: booking.slotId,
+    type: "booking_created", showId: booking.showId, showTitle,
+    slotId: booking.slotId, slotLabel,
     bookingId: event.params.bookingId, seats: booking.seats || [],
   });
 });
