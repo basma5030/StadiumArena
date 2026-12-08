@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
+import '../services/auth_service.dart';
+import '../screens/sign_in_screen.dart';
+import '../screens/sign_up_screen.dart';
 import 'booking_controller.dart';
 
 /// Seat selection and booking for one slot.
 ///
-/// If no account exists, customers can continue with an anonymous Firebase
-/// session. Firestore rules use that UID to protect each booking document.
+/// Booking requires a registered, non-anonymous customer account.
 class BookingScreen extends StatefulWidget {
   const BookingScreen({
     super.key,
@@ -19,6 +21,7 @@ class BookingScreen extends StatefulWidget {
     this.userId,
     this.bookingService,
     this.auth,
+    this.authService,
   });
 
   final String showId;
@@ -28,6 +31,7 @@ class BookingScreen extends StatefulWidget {
   final String? userId;
   final BookingService? bookingService;
   final FirebaseAuth? auth;
+  final AuthService? authService;
 
   @override
   State<BookingScreen> createState() => _BookingScreenState();
@@ -39,25 +43,32 @@ class _BookingScreenState extends State<BookingScreen> {
 
   FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
 
-  Future<void> _continueAsGuest() async {
+  AuthService get _authService =>
+      widget.authService ?? AuthService(auth: _auth);
+
+  Future<void> _openAccountScreen({required bool register}) async {
     setState(() {
       _signingIn = true;
       _authError = null;
     });
 
     try {
-      await _auth.signInAnonymously();
-    } on FirebaseAuthException catch (error) {
+      if (_auth.currentUser?.isAnonymous == true) {
+        await _auth.signOut();
+      }
       if (!mounted) return;
-      setState(() {
-        _authError = error.code == 'operation-not-allowed'
-            ? 'Guest booking is disabled in Firebase Authentication. '
-                'Enable the Anonymous sign-in provider.'
-            : 'Could not start a guest session: ${error.message ?? error.code}';
-      });
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => register
+              ? SignUpScreen(authService: _authService)
+              : SignInScreen(authService: _authService),
+        ),
+      );
+      if (mounted) setState(() {});
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _authError = 'Could not start a guest session: $error');
+      if (mounted) {
+        setState(() => _authError = 'Could not open account screen: $error');
+      }
     } finally {
       if (mounted) setState(() => _signingIn = false);
     }
@@ -65,7 +76,11 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uid = widget.userId ?? _auth.currentUser?.uid;
+    final currentUser = _auth.currentUser;
+    final uid = widget.userId ??
+        (currentUser != null && !currentUser.isAnonymous
+            ? currentUser.uid
+            : null);
 
     if (uid == null) {
       return Scaffold(
@@ -79,7 +94,7 @@ class _BookingScreenState extends State<BookingScreen> {
                 const Icon(Icons.account_circle_outlined, size: 48),
                 const SizedBox(height: 12),
                 const Text(
-                  'Continue as a guest to reserve seats.',
+                  'Please sign in or create a customer account before booking seats.',
                   textAlign: TextAlign.center,
                 ),
                 if (_authError != null) ...[
@@ -91,14 +106,23 @@ class _BookingScreenState extends State<BookingScreen> {
                   ),
                 ],
                 const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _signingIn
+                      ? null
+                      : () => _openAccountScreen(register: false),
+                  child: const Text('Sign In'),
+                ),
+                const SizedBox(height: 8),
                 FilledButton(
-                  onPressed: _signingIn ? null : _continueAsGuest,
+                  onPressed: _signingIn
+                      ? null
+                      : () => _openAccountScreen(register: true),
                   child: _signingIn
                       ? const SizedBox.square(
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Continue as guest'),
+                      : const Text('Create Account'),
                 ),
               ],
             ),
