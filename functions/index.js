@@ -8,9 +8,11 @@ const {
 } = require("firebase-functions/v2/firestore");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const logger = require("firebase-functions/logger");
+const functionsV1 = require("firebase-functions/v1");
 const {
   sendCustomerPushToDevices,
   sendVendorPush,
+  buildCustomerRegistrationNotification,
   shouldSuppressSlotNotification,
 } = require("./notification_delivery");
 
@@ -48,7 +50,7 @@ async function notifyVendor({ notificationId, title, body, type, showId, showTit
     data: Object.fromEntries(
       Object.entries({
         type,
-        route: "vendor_booking",
+        route: type === "booking_created" ? "vendor_booking" : "vendor_home",
         notificationId,
         showId,
         showTitle: showTitle || "A show",
@@ -206,5 +208,23 @@ exports.onSlotUpdated = onDocumentUpdated({ document: "shows/{showId}/slots/{slo
       : `${showTitle} · ${slotLabel} has changed. Open the app for details.`,
     type: cancelled ? "show_cancelled" : "show_updated",
     showId: event.params.showId, showTitle, slotId: event.params.slotId,
+  });
+});
+
+
+// Notify every Vendor installation when a Customer account is created.
+// Vendor remains login-free; this is an informational broadcast, not
+// authorization or proof of Vendor identity.
+exports.onCustomerRegistered = functionsV1.auth.user().onCreate(async (user) => {
+  if (!user?.uid) return;
+  const registration = buildCustomerRegistrationNotification(user.uid);
+  await notifyVendor({
+    ...registration,
+    showId: "",
+    showTitle: "",
+    slotId: "",
+    slotLabel: "",
+    bookingId: "",
+    seats: [],
   });
 });

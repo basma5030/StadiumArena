@@ -117,6 +117,15 @@ async function sendVendorPush({ eventRef, payload, messaging, FieldValue }) {
   }
 }
 
+function buildCustomerRegistrationNotification(uid) {
+  return {
+    notificationId: safeId(`customer_registered_${uid}`),
+    title: "New customer registered",
+    body: "A new customer has created a Stadium Arena account.",
+    type: "customer_registered",
+  };
+}
+
 function shouldSuppressSlotNotification(showSnapshot) {
   return showSnapshot.exists && showSnapshot.get("status") === "cancelled";
 }
@@ -124,5 +133,6 @@ function shouldSuppressSlotNotification(showSnapshot) {
 module.exports = {
   sendCustomerPushToDevices,
   sendVendorPush,
+  buildCustomerRegistrationNotification,
   shouldSuppressSlotNotification,
 };
