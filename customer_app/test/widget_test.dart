@@ -1,9 +1,11 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import 'package:customer_app/booking/booking_screen.dart';
+import 'package:customer_app/services/auth_service.dart';
 import 'package:customer_app/screens/show_details_screen.dart';
 import 'package:customer_app/screens/shows_list_screen.dart';
 import 'package:customer_app/screens/customer_notifications_screen.dart';
@@ -82,6 +84,36 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
 }
 
 void main() {
+  testWidgets('booking requires a registered customer account', (
+    tester,
+  ) async {
+    final auth = MockFirebaseAuth(signedIn: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BookingScreen(
+          showId: 'show-1',
+          slotId: 'slot-1',
+          auth: auth,
+          authService: AuthService(
+            auth: auth,
+            firestore: FakeFirebaseFirestore(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Please sign in or create a customer account before booking seats.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Continue as guest'), findsNothing);
+  });
+
   late FakeFirebaseFirestore firestore;
   late ShowService showService;
 
