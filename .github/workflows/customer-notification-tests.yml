@@ -29,3 +29,5 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Run customer tests
         run: flutter test
+      - name: Build Customer Android APK
+        run: flutter build apk --debug
