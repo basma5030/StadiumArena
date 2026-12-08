@@ -168,7 +168,8 @@ service cloud.firestore {
     function isVendorSlotUpdate(showId) {
       let d = request.resource.data;
       let r = resource.data;
-      return isValidSlotShape(d)
+      return request.auth == null
+        && isValidSlotShape(d)
         // Booking data and capacity are never changed by the vendor.
         && d.diff(r).affectedKeys()
           .hasOnly(['label', 'startAt', 'status', 'updatedAt'])
@@ -275,7 +276,8 @@ service cloud.firestore {
       allow get: if resource == null || resource.data.status == 'active';
       allow list: if resource.data.status == 'active';
 
-      allow create: if isValidShowData(request.resource.data)
+      allow create: if request.auth == null
+        && isValidShowData(request.resource.data)
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt == request.time
         && request.resource.data.imageBase64 is string
@@ -284,7 +286,8 @@ service cloud.firestore {
         && !('imageUrl' in request.resource.data)
         && !('imageStoragePath' in request.resource.data);
 
-      allow update: if resource.data.status == 'active'
+      allow update: if request.auth == null
+        && resource.data.status == 'active'
         && isValidShowData(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt
         // active -> cancelled is the soft delete; no other transition.
@@ -300,7 +303,8 @@ service cloud.firestore {
       match /slots/{slotId} {
         allow read: if get(showPath(showId)).data.status == 'active';
 
-        allow create: if isAllowedSlotId(slotId)
+        allow create: if request.auth == null
+          && isAllowedSlotId(slotId)
           && isValidSlotShape(request.resource.data)
           && request.resource.data.bookedSeats.size() == 0
           && request.resource.data.totalBooked == 0
@@ -314,7 +318,8 @@ service cloud.firestore {
         allow update: if isVendorSlotUpdate(showId)
           || isBookingSlotUpdate(showId, slotId);
 
-        allow delete: if isAllowedSlotId(slotId)
+        allow delete: if request.auth == null
+          && isAllowedSlotId(slotId)
           && resource.data.get('totalBooked', 0) == 0
           && resource.data.get('bookedSeats', []).size() == 0
           && isSlotCountDecremented(showId);
