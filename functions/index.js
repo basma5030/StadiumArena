@@ -28,16 +28,24 @@ function sameValue(left, right) {
   return left === right;
 }
 
-async function sendToTokens(tokenDocuments, notification, data) {
+async function sendToTokens(tokenDocuments, notification, data, inboxRef) {
   const validDocs = tokenDocuments.filter((doc) => {
     const token = doc.get("token");
     return typeof token === "string" && token.length > 20;
   });
-  for (let offset = 0; offset < validDocs.length; offset += 500) {
-    const group = validDocs.slice(offset, offset + 500);
+
+  await Promise.all(validDocs.map(async (deviceDoc) => {
+    const deliveryRef = inboxRef.collection("_deliveries").doc(safeId(deviceDoc.id));
+    const existingDelivery = await deliveryRef.get();
+    if (existingDelivery.exists &&
+        ["sent", "invalid"].includes(existingDelivery.get("status"))) {
+      return;
+    }
+
+    const token = deviceDoc.get("token");
     try {
-      const result = await messaging.sendEachForMulticast({
-        tokens: group.map((doc) => doc.get("token")),
+      await messaging.send({
+        token,
         notification,
         data: Object.fromEntries(
           Object.entries(data).map(([key, value]) => [key, asString(value)]),
@@ -54,26 +62,31 @@ async function sendToTokens(tokenDocuments, notification, data) {
           payload: { aps: { sound: "default" } },
         },
       });
-      const cleanup = [];
-      result.responses.forEach((response, index) => {
-        if (!response.success && [
-          "messaging/registration-token-not-registered",
-          "messaging/invalid-registration-token",
-        ].includes(response.error?.code)) {
-          cleanup.push(group[index].ref.delete());
-        }
-      });
-      await Promise.all(cleanup);
-      const failed = result.responses.filter((response) => !response.success);
-      if (failed.length) logger.warn("Some push deliveries failed", {
-        successCount: result.successCount,
-        failureCount: result.failureCount,
-      });
+      await deliveryRef.set({
+        status: "sent",
+        sentAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
     } catch (error) {
-      logger.error("FCM multicast failed", error);
+      if ([
+        "messaging/registration-token-not-registered",
+        "messaging/invalid-registration-token",
+      ].includes(error.code)) {
+        await Promise.all([
+          deviceDoc.ref.delete(),
+          deliveryRef.set({
+            status: "invalid",
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true }),
+        ]);
+        return;
+      }
+      logger.error("Push delivery failed for a customer device", {
+        deviceId: deviceDoc.id,
+        error,
+      });
       throw error;
     }
-  }
+  }));
 }
 
 async function notifyVendor({ notificationId, title, body, type, showId, slotId, bookingId, seats }) {
@@ -177,7 +190,7 @@ async function notifyCustomersForShow({ eventId, title, body, type, showId, show
       route: type === "show_deleted" || type === "show_cancelled"
         ? "notification_details" : "show_details",
       notificationId, showId, slotId: slotId || "", title, body, showTitle,
-    });
+    }, inboxRef);
     await inboxRef.set({
       deliveryStatus: "sent",
       pushSentAt: FieldValue.serverTimestamp(),
