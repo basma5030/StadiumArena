@@ -158,10 +158,11 @@ service cloud.firestore {
 
     function isSlotCountDecremented(showId) {
       let before = get(showPath(showId)).data;
-      return !existsAfter(showPath(showId))
-        || !('slotCount' in before)
-        || getAfter(showPath(showId)).data.get('slotCount', -1)
-          == before.slotCount - 1;
+      return existsAfter(showPath(showId))
+        && ('slotCount' in before)
+        && getAfter(showPath(showId)).data.get('slotCount', -1)
+          == before.slotCount - 1
+        && exactlyOneSlotDeleted(showId);
     }
 
     function isVendorSlotUpdate(showId) {
@@ -313,7 +314,8 @@ service cloud.firestore {
         allow update: if isVendorSlotUpdate(showId)
           || isBookingSlotUpdate(showId, slotId);
 
-        allow delete: if resource.data.get('totalBooked', 0) == 0
+        allow delete: if isAllowedSlotId(slotId)
+          && resource.data.get('totalBooked', 0) == 0
           && resource.data.get('bookedSeats', []).size() == 0
           && isSlotCountDecremented(showId);
       }

@@ -513,7 +513,7 @@ test("35B - slotCount cannot be changed without creating or deleting one slot", 
 });
 
 test("36 - Vendor cannot change bookedSeats or totalBooked", async () => {
-  await seedShow("v-book-fields", { s1: {} });
+  await seedShow("v-book-fields", { "slot-1": {} });
   await assertFails(updateDoc(doc(vendorDb(), "shows/v-book-fields/slots/s1"), {
     bookedSeats: [5],
     totalBooked: 1,
@@ -521,14 +521,14 @@ test("36 - Vendor cannot change bookedSeats or totalBooked", async () => {
 });
 
 test("37 - startAt of a booked slot cannot change; label can", async () => {
-  await seedShow("v-booked-time", { s1: { bookedSeats: [1, 2], totalBooked: 2 } });
+  await seedShow("v-booked-time", { "slot-1": { bookedSeats: [1, 2], totalBooked: 2 } });
   const ref = doc(vendorDb(), "shows/v-booked-time/slots/s1");
   await assertFails(updateDoc(ref, { startAt: at(11) }));
   await assertSucceeds(updateDoc(ref, { label: "Renamed", updatedAt: serverTimestamp() }));
 });
 
 test("38 - startAt of an empty slot can change within the show day", async () => {
-  await seedShow("v-empty-time", { s1: {} });
+  await seedShow("v-empty-time", { "slot-1": {} });
   const ref = doc(vendorDb(), "shows/v-empty-time/slots/s1");
   await assertSucceeds(updateDoc(ref, { startAt: at(15) }));
   await assertFails(updateDoc(ref, {
@@ -537,7 +537,7 @@ test("38 - startAt of an empty slot can change within the show day", async () =>
 });
 
 test("39 - A booked slot cannot be deleted", async () => {
-  await seedShow("v-del-booked", { s1: { bookedSeats: [3], totalBooked: 1 } });
+  await seedShow("v-del-booked", { "slot-1": { bookedSeats: [3], totalBooked: 1 } });
   const db = vendorDb();
   const batch = writeBatch(db);
   batch.delete(doc(db, "shows/v-del-booked/slots/s1"));
@@ -546,7 +546,7 @@ test("39 - A booked slot cannot be deleted", async () => {
 });
 
 test("40 - An empty slot can be deleted with slotCount decrement", async () => {
-  await seedShow("v-del-empty", { s1: {} });
+  await seedShow("v-del-empty", { "slot-1": {} });
   const db = vendorDb();
   const batch = writeBatch(db);
   batch.delete(doc(db, "shows/v-del-empty/slots/s1"));
@@ -555,7 +555,7 @@ test("40 - An empty slot can be deleted with slotCount decrement", async () => {
 });
 
 test("41 - Soft delete: show and booked slot become cancelled", async () => {
-  await seedShow("v-soft", { s1: { bookedSeats: [1], totalBooked: 1 } });
+  await seedShow("v-soft", { "slot-1": { bookedSeats: [1], totalBooked: 1 } });
   const db = vendorDb();
   const batch = writeBatch(db);
   batch.update(doc(db, "shows/v-soft"), {
@@ -616,7 +616,7 @@ function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = 
 }
 
 test("44 - Signed-in customer can book seats (booking + slot together)", async () => {
-  await seedShow("b-ok", { s1: {} });
+  await seedShow("b-ok", { "slot-1": {} });
   await assertSucceeds(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-ok", slotId: "slot-1", bookingId: "bk-44",
     seats: [3, 4], before: [],
@@ -624,7 +624,7 @@ test("44 - Signed-in customer can book seats (booking + slot together)", async (
 });
 
 test("45 - Unauthenticated user cannot book", async () => {
-  await seedShow("b-anon", { s1: {} });
+  await seedShow("b-anon", { "slot-1": {} });
   await assertFails(bookBatch(vendorDb(), {
     uid: "alice", showId: "b-anon", slotId: "slot-1", bookingId: "bk-45",
     seats: [1], before: [],
@@ -632,7 +632,7 @@ test("45 - Unauthenticated user cannot book", async () => {
 });
 
 test("46 - Booking for another user's ID is rejected", async () => {
-  await seedShow("b-other", { s1: {} });
+  await seedShow("b-other", { "slot-1": {} });
   await assertFails(bookBatch(customerDb("alice"), {
     uid: "bob", showId: "b-other", slotId: "slot-1", bookingId: "bk-46",
     seats: [1], before: [],
@@ -640,7 +640,7 @@ test("46 - Booking for another user's ID is rejected", async () => {
 });
 
 test("47 - Adding seats to a slot without a booking is rejected", async () => {
-  await seedShow("b-noboking", { s1: {} });
+  await seedShow("b-noboking", { "slot-1": {} });
   await assertFails(updateDoc(doc(customerDb("alice"), "shows/b-noboking/slots/s1"), {
     bookedSeats: [9],
     totalBooked: 1,
@@ -649,7 +649,7 @@ test("47 - Adding seats to a slot without a booking is rejected", async () => {
 });
 
 test("48 - Booking an already booked seat is rejected", async () => {
-  await seedShow("b-taken", { s1: { bookedSeats: [5], totalBooked: 1 } });
+  await seedShow("b-taken", { "slot-1": { bookedSeats: [5], totalBooked: 1 } });
   await assertFails(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-taken", slotId: "slot-1", bookingId: "bk-48",
     seats: [5, 6], before: [5],
@@ -657,7 +657,7 @@ test("48 - Booking an already booked seat is rejected", async () => {
 });
 
 test("49 - Empty, duplicate and out-of-range seats are rejected", async () => {
-  await seedShow("b-invalid", { s1: {} });
+  await seedShow("b-invalid", { "slot-1": {} });
   const db = customerDb("alice");
   const base = { uid: "alice", showId: "b-invalid", slotId: "slot-1", before: [] };
   await assertFails(bookBatch(db, { ...base, bookingId: "bk-49a", seats: [] }));
@@ -670,7 +670,7 @@ test("49 - Empty, duplicate and out-of-range seats are rejected", async () => {
 });
 
 test("50 - Customer cannot remove booked seats or reduce totalBooked", async () => {
-  await seedShow("b-reduce", { s1: { bookedSeats: [1, 2], totalBooked: 2 } });
+  await seedShow("b-reduce", { "slot-1": { bookedSeats: [1, 2], totalBooked: 2 } });
   await assertFails(updateDoc(doc(customerDb("alice"), "shows/b-reduce/slots/s1"), {
     bookedSeats: arrayRemove(2),
     totalBooked: 1,
@@ -678,14 +678,14 @@ test("50 - Customer cannot remove booked seats or reduce totalBooked", async () 
 });
 
 test("51 - Customer cannot change slot label, startAt or totalSeats", async () => {
-  await seedShow("b-fields", { s1: {} });
+  await seedShow("b-fields", { "slot-1": {} });
   const ref = doc(customerDb("alice"), "shows/b-fields/slots/s1");
   await assertFails(updateDoc(ref, { label: "Hacked" }));
   await assertFails(updateDoc(ref, { totalSeats: 50 }));
 });
 
 test("52 - Booking a cancelled slot is rejected", async () => {
-  await seedShow("b-cancelled", { s1: { status: "cancelled" } });
+  await seedShow("b-cancelled", { "slot-1": { status: "cancelled" } });
   await assertFails(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-cancelled", slotId: "slot-1", bookingId: "bk-52",
     seats: [1], before: [],
@@ -694,7 +694,7 @@ test("52 - Booking a cancelled slot is rejected", async () => {
 
 test("53 - Booking the 47th seat marks the slot full", async () => {
   const fortySix = Array.from({ length: 46 }, (_, i) => i + 1);
-  await seedShow("b-full", { s1: { bookedSeats: fortySix, totalBooked: 46 } });
+  await seedShow("b-full", { "slot-1": { bookedSeats: fortySix, totalBooked: 46 } });
   await assertSucceeds(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-full", slotId: "slot-1", bookingId: "bk-53",
     seats: [47], before: fortySix,
@@ -702,7 +702,7 @@ test("53 - Booking the 47th seat marks the slot full", async () => {
 });
 
 test("54 - A booking cannot be updated or deleted", async () => {
-  await seedShow("b-immutable", { s1: {} });
+  await seedShow("b-immutable", { "slot-1": {} });
   const db = customerDb("alice");
   await assertSucceeds(bookBatch(db, {
     uid: "alice", showId: "b-immutable", slotId: "slot-1", bookingId: "bk-54",
@@ -723,12 +723,12 @@ test("55 - Customer can list only their own bookings", async () => {
 });
 
 test("56 - Two customers booking the same seat at once: only one succeeds", async () => {
-  await seedShow("b-race", { s1: {} });
+  await seedShow("b-race", { "slot-1": {} });
 
   // Same logic as BookingService.bookSeats (transaction with fresh reads).
   async function book(uid, bookingId) {
     const db = customerDb(uid);
-    const slotRef = doc(db, "shows/b-race/slots/s1");
+    const slotRef = doc(db, "shows/b-race/slots/slot-1");
     return runTransaction(db, async (tx) => {
       const slot = (await tx.get(slotRef)).data();
       if (slot.bookedSeats.includes(10)) throw new Error("SeatsTaken");
@@ -752,7 +752,7 @@ test("56 - Two customers booking the same seat at once: only one succeeds", asyn
   assert.equal(ok, 1);
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
-    const slot = (await getDoc(doc(context.firestore(), "shows/b-race/slots/s1"))).data();
+    const slot = (await getDoc(doc(context.firestore(), "shows/b-race/slots/slot-1"))).data();
     assert.deepEqual(slot.bookedSeats, [10]);
     assert.equal(slot.totalBooked, 1);
   });

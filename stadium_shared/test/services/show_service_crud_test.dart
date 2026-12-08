@@ -74,6 +74,16 @@ void main() {
       expect(slots.every((s) => s.totalSeats == 47), isTrue);
     });
 
+    test('rejects initial slots with IDs outside the fixed range', () async {
+      await expectLater(
+        service.createShow(
+          show: makeShow(),
+          slots: [makeSlot(id: 'legacy-random-id')],
+        ),
+        throwsShowError(ShowServiceError.slotLimitReached),
+      );
+    });
+
     test('creates a show without slots', () async {
       await service.createShow(show: makeShow());
       expect((await showData())['slotCount'], 0);
