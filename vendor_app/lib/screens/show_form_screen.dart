@@ -85,7 +85,10 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
         encoded = await context.read<ShowImageService>().pickImage(source);
       }
       if (!mounted) return;
-      if (encoded != null) setState(() => _imageBase64 = encoded);
+      final selectedImage = encoded;
+      if (selectedImage != null) {
+        setState(() => _imageBase64 = selectedImage);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _imageError = friendlyError(error));
