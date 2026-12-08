@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 import 'show_details_screen.dart';
+import '../widgets/show_image.dart';
 
 class ShowsListScreen extends StatefulWidget {
   final ShowService? showService;
@@ -171,29 +172,11 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                           crossAxisAlignment:
                           CrossAxisAlignment.start,
                           children: [
-                            show.imageUrl.trim().isEmpty
-                                ? const SizedBox(
-                                    height: 200,
-                                    child: Center(
-                                      child: Icon(
-                                        Icons.image_not_supported,
-                                      ),
-                                    ),
-                                  )
-                                : Image.network(
-                                    show.imageUrl,
-                                    height: 200,
-                                    width: double.infinity,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const SizedBox(
-                                      height: 200,
-                                      child: Center(
-                                        child: Icon(
-                                          Icons.image_not_supported,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                            ShowImage(
+                              imageBase64: show.imageBase64,
+                              height: 200,
+                              width: double.infinity,
+                            ),
 
                             Padding(
                               padding: const EdgeInsets.all(16),

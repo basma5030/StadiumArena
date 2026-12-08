@@ -12,7 +12,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
   await shows.doc('demo-show-1').set({
     'title': 'Champions Cup Final',
     'description': 'Final match under the stadium lights.',
-    'imageUrl': '',
+    'imageBase64': '',
     'showDate': DateTime(2026, 12, 12),
     'status': ShowStatus.active,
     'titleLowercase': 'champions cup final',
@@ -61,7 +61,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
   await shows.doc('demo-show-2').set({
     'title': 'City Derby Night',
     'description': 'Local rivals clash at Stadium Arena.',
-    'imageUrl': '',
+    'imageBase64': '',
     'showDate': DateTime(2026, 12, 15),
     'status': ShowStatus.active,
     'titleLowercase': 'city derby night',

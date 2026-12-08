@@ -2,6 +2,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
+import '../widgets/show_image.dart';
+
 //using stateful widgets for dynamic updates
 class ShowDetailsScreen extends StatefulWidget {
   final String showId;
@@ -79,31 +81,11 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Show banner
-                show.imageUrl.trim().isEmpty
-                    ? const SizedBox(
-                        height: 250,
-                        child: Center(
-                          child: Icon(
-                            Icons.image_not_supported,
-                            size: 50,
-                          ),
-                        ),
-                      )
-                    : Image.network(
-                        show.imageUrl,
-                        height: 250,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const SizedBox(
-                          height: 250,
-                          child: Center(
-                            child: Icon(
-                              Icons.image_not_supported,
-                              size: 50,
-                            ),
-                          ),
-                        ),
-                      ),
+                ShowImage(
+                  imageBase64: show.imageBase64,
+                  height: 250,
+                  width: double.infinity,
+                ),
 
                 // Show information
                 Padding(
