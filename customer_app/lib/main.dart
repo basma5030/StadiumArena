@@ -31,7 +31,15 @@ const String _firebaseEmulatorHost = String.fromEnvironment(
   defaultValue: '10.0.2.2',
 );
 
-final GlobalKey<NavigatorState> customerNavigatorKey = GlobalKey<NavigatorState>();
+/// Server-triggered push is intentionally off on the Spark project.
+/// Enable only after the trusted Cloud Functions have actually been deployed.
+const bool _enableFcmPush = bool.fromEnvironment(
+  'ENABLE_FCM_PUSH',
+  defaultValue: false,
+);
+
+final GlobalKey<NavigatorState> customerNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,20 +53,25 @@ Future<void> main() async {
     );
   }
 
-  FirebaseMessaging.onBackgroundMessage(
-    customerFirebaseMessagingBackgroundHandler,
-  );
   final notificationService = CustomerNotificationService();
-  final notificationInitialization = notificationService
-      .initialize(onTap: _openCustomerNotification)
-      .catchError((Object error) {
-        debugPrint('Customer push notifications unavailable: $error');
-      });
+  Future<void> notificationInitialization = Future<void>.value();
+  if (_enableFcmPush) {
+    FirebaseMessaging.onBackgroundMessage(
+      customerFirebaseMessagingBackgroundHandler,
+    );
+    notificationInitialization = notificationService
+        .initialize(onTap: _openCustomerNotification)
+        .catchError((Object error) {
+          debugPrint('Customer push notifications unavailable: $error');
+        });
+  }
 
   runApp(MyApp(notificationService: notificationService));
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     await notificationInitialization;
-    await notificationService.handleInitialMessage();
+    if (_enableFcmPush) {
+      await notificationService.handleInitialMessage();
+    }
   });
 }
 
@@ -101,7 +114,7 @@ class MyApp extends StatelessWidget {
         authService: AuthService(),
         showService: _useMockData ? MockShowService() : null,
         enableBooking: !_useMockData,
-        notificationService: notificationService,
+        notificationService: _enableFcmPush ? notificationService : null,
       ),
     );
   }

@@ -15,6 +15,13 @@ import 'notifications/vendor_notification_service.dart';
 import 'screens/show_details_screen.dart';
 import 'screens/slot_seats_screen.dart';
 
+/// Server-triggered FCM is disabled on the current Spark project because
+/// Cloud Functions have not been deployed. Local booking alerts remain active.
+const bool _enableFcmPush = bool.fromEnvironment(
+  'ENABLE_FCM_PUSH',
+  defaultValue: false,
+);
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -38,15 +45,19 @@ Future<void> main() async {
     }
   }
 
-  FirebaseMessaging.onBackgroundMessage(
-    vendorFirebaseMessagingBackgroundHandler,
-  );
   final notificationService = VendorNotificationService();
-  final notificationInitialization = notificationService
-      .initialize(onTap: _openVendorNotification)
-      .catchError((Object error) {
-        debugPrint('Vendor push notifications unavailable: $error');
-      });
+  await notificationService.loadSavedInbox();
+  Future<void> notificationInitialization = Future<void>.value();
+  if (_enableFcmPush) {
+    FirebaseMessaging.onBackgroundMessage(
+      vendorFirebaseMessagingBackgroundHandler,
+    );
+    notificationInitialization = notificationService
+        .initialize(onTap: _openVendorNotification)
+        .catchError((Object error) {
+          debugPrint('Vendor push notifications unavailable: $error');
+        });
+  }
 
   final showService = ShowService();
 
@@ -58,7 +69,7 @@ Future<void> main() async {
   _lifecycleListener = AppLifecycleListener(
     onHide: () => leftAt = DateTime.now(),
     onShow: () {
-      unawaited(notificationService.refresh());
+      if (_enableFcmPush) unawaited(notificationService.refresh());
       final away = leftAt == null ? null : DateTime.now().difference(leftAt!);
       leftAt = null;
       if (away != null && away > const Duration(seconds: 30)) {
@@ -74,7 +85,9 @@ Future<void> main() async {
   ));
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     await notificationInitialization;
-    await notificationService.handleInitialMessage();
+    if (_enableFcmPush) {
+      await notificationService.handleInitialMessage();
+    }
   });
 }
 

@@ -37,6 +37,12 @@ class VendorNotificationService extends ChangeNotifier {
   List<VendorNotification> get items => List.unmodifiable(_items);
   int get unreadCount => _items.where((item) => !item.isRead).length;
 
+  /// Loads this installation's previously saved inbox without enabling FCM.
+  Future<void> loadSavedInbox() async {
+    await _load();
+    notifyListeners();
+  }
+
   Future<void> initialize({
     required ValueChanged<Map<String, dynamic>> onTap,
   }) async {
