@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   sendCustomerPushToDevices,
   sendVendorPush,
+  buildCustomerRegistrationNotification,
   shouldSuppressSlotNotification,
 } = require("../notification_delivery");
 
@@ -196,4 +197,17 @@ test("Slot cancellation notification is suppressed when show is cancelled", () =
     false,
   );
   assert.equal(shouldSuppressSlotNotification({ exists: false }), false);
+});
+
+
+test("Customer registration creates a stable, privacy-preserving Vendor notification", () => {
+  const first = buildCustomerRegistrationNotification("customer-123");
+  const retry = buildCustomerRegistrationNotification("customer-123");
+
+  assert.deepEqual(first, retry);
+  assert.equal(first.notificationId, "customer_registered_customer-123");
+  assert.equal(first.type, "customer_registered");
+  assert.equal(first.title, "New customer registered");
+  assert.equal(first.body, "A new customer has created a Stadium Arena account.");
+  assert.equal("email" in first, false);
 });
