@@ -46,8 +46,6 @@ class SeatGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: seatsPerRow,
-        // Keep the existing seat-row height while allowing each column
-        // to adapt to the available screen width.
         mainAxisExtent: 46,
       ),
       itemCount: seatCount,
@@ -85,16 +83,20 @@ class _SeatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color fill;
-    final Color text;
+    final Color chairColor;
+    final Color numberColor;
     if (isBooked) {
       fill = SeatGrid.bookedColor;
-      text = Colors.black54;
+      chairColor = const Color(0xFF616161);
+      numberColor = Colors.black87;
     } else if (isSelected) {
       fill = SeatGrid.selectedColor;
-      text = Colors.white;
+      chairColor = const Color(0xFF1B5E20);
+      numberColor = Colors.white;
     } else {
       fill = SeatGrid.availableColor;
-      text = Colors.black87;
+      chairColor = const Color(0xFF455A64);
+      numberColor = const Color(0xFF263238);
     }
 
     final state = isBooked
@@ -105,30 +107,52 @@ class _SeatTile extends StatelessWidget {
       label: 'Seat $number, $state',
       button: onTap != null,
       child: Padding(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.all(2),
         child: Material(
           key: ValueKey('seat-$number'),
           color: fill,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             side: const BorderSide(color: Colors.black26),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             onTap: onTap,
-            child: SizedBox(
-              width: double.infinity,
-              height: 34,
-              child: Center(
-                child: Text(
-                  '$number',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: text,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.event_seat,
+                  size: 38,
+                  color: chairColor,
+                ),
+                Positioned(
+                  top: 14,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 20),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 2,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.white.withValues(alpha: 0.92)
+                          : Colors.white.withValues(alpha: 0.88),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '$number',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 9,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                        color: isSelected ? chairColor : numberColor,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
