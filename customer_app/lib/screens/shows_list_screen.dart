@@ -5,15 +5,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
-import '../booking/booking_screen.dart';
+import '../routes/app_routes.dart';
 import '../services/auth_service.dart';
 import '../services/customer_notification_service.dart';
 import '../widgets/show_image.dart';
-import 'customer_notification_details_screen.dart';
-import 'customer_notifications_screen.dart';
-import 'show_details_screen.dart';
-import 'sign_in_screen.dart';
-import 'sign_up_screen.dart';
 
 class ShowsListScreen extends StatefulWidget {
   const ShowsListScreen({
@@ -67,8 +62,9 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
   Future<void> _openSignIn() async {
     final authService = widget.authService;
     if (authService == null) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => SignInScreen(authService: authService)),
+    await Navigator.of(context).pushNamed<bool>(
+      CustomerRoutes.signIn,
+      arguments: CustomerAuthRouteArgs(authService: authService),
     );
     if (mounted) setState(() => _currentUser = authService.currentUser);
   }
@@ -76,8 +72,9 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
   Future<void> _openSignUp() async {
     final authService = widget.authService;
     if (authService == null) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => SignUpScreen(authService: authService)),
+    await Navigator.of(context).pushNamed<bool>(
+      CustomerRoutes.signUp,
+      arguments: CustomerAuthRouteArgs(authService: authService),
     );
     if (mounted) setState(() => _currentUser = authService.currentUser);
   }
@@ -103,22 +100,20 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     final route = data['route']?.toString() ?? '';
     final showId = data['showId']?.toString() ?? '';
     if (route == 'show_details' && showId.isNotEmpty) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ShowDetailsScreen(
-            showId: showId,
-            showService: _service,
-          ),
+      Navigator.of(context).pushNamed<void>(
+        CustomerRoutes.showDetails,
+        arguments: CustomerShowDetailsRouteArgs(
+          showId: showId,
+          showService: _service,
         ),
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CustomerNotificationDetailsScreen(
-          title: data['title']?.toString() ?? 'Stadium Arena',
-          body: data['body']?.toString() ?? 'You have a show update.',
-        ),
+    Navigator.of(context).pushNamed<void>(
+      CustomerRoutes.notificationDetails,
+      arguments: CustomerNotificationDetailsRouteArgs(
+        title: data['title']?.toString() ?? 'Stadium Arena',
+        body: data['body']?.toString() ?? 'You have a show update.',
       ),
     );
   }
@@ -136,12 +131,11 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
         final count = snapshot.data?.docs.length ?? 0;
         return IconButton(
           tooltip: 'Notifications',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => CustomerNotificationsScreen(
-                userId: user.uid,
-                onOpen: _openNotification,
-              ),
+          onPressed: () => Navigator.of(context).pushNamed<void>(
+            CustomerRoutes.notifications,
+            arguments: CustomerNotificationsRouteArgs(
+              userId: user.uid,
+              onOpen: _openNotification,
             ),
           ),
           icon: Badge(
@@ -182,17 +176,16 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BookingScreen(
-          showId: show.id,
-          slotId: slot.id,
-          showTitle: show.title,
-          slotLabel: slot.label,
-          userId: widget.userId,
-          bookingService: widget.bookingService,
-          authService: widget.authService,
-        ),
+    Navigator.of(context).pushNamed<void>(
+      CustomerRoutes.booking,
+      arguments: CustomerBookingRouteArgs(
+        showId: show.id,
+        slotId: slot.id,
+        showTitle: show.title,
+        slotLabel: slot.label,
+        userId: widget.userId,
+        bookingService: widget.bookingService,
+        authService: widget.authService,
       ),
     );
   }
@@ -324,13 +317,12 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ShowDetailsScreen(
-                                showId: show.id,
-                                showService: _service,
-                                onSlotSelected: _openBooking,
-                              ),
+                          Navigator.of(context).pushNamed<void>(
+                            CustomerRoutes.showDetails,
+                            arguments: CustomerShowDetailsRouteArgs(
+                              showId: show.id,
+                              showService: _service,
+                              onSlotSelected: _openBooking,
                             ),
                           );
                         },

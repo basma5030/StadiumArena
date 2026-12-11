@@ -123,6 +123,10 @@ void main() {
     expect(await bookingCount(), 1);
   });
 
+  // FakeFirebaseFirestore does not model Firestore transaction contention or
+  // automatic retries. Real concurrent same-seat behavior is covered by the
+  // Firestore Emulator test in database_setup/firestore-rules.test.mjs (test 56).
+
   test('two users booking different seats both succeed', () async {
     await seed();
     await book([1], userId: 'alice');

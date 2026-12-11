@@ -1,16 +1,18 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../services/auth_service.dart';
-import '../screens/sign_in_screen.dart';
-import '../screens/sign_up_screen.dart';
+import '../routes/app_routes.dart';
 import 'booking_controller.dart';
+import 'booking_cubit.dart';
 
 /// Seat selection and booking for one slot.
 ///
-/// Booking requires a registered, non-anonymous customer account.
+/// Provider owns the live slot data and selected seats. BookingCubit owns
+/// the asynchronous confirmation action state (loading/success/error).
 class BookingScreen extends StatefulWidget {
   const BookingScreen({
     super.key,
@@ -57,12 +59,9 @@ class _BookingScreenState extends State<BookingScreen> {
         await _auth.signOut();
       }
       if (!mounted) return;
-      await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => register
-              ? SignUpScreen(authService: _authService)
-              : SignInScreen(authService: _authService),
-        ),
+      await Navigator.of(context).pushNamed<bool>(
+        register ? CustomerRoutes.signUp : CustomerRoutes.signIn,
+        arguments: CustomerAuthRouteArgs(authService: _authService),
       );
       if (mounted) setState(() {});
     } catch (error) {
@@ -138,7 +137,17 @@ class _BookingScreenState extends State<BookingScreen> {
         slotId: widget.slotId,
         userId: uid,
       ),
-      child: _BookingView(showTitle: widget.showTitle, slotLabel: widget.slotLabel),
+      child: Builder(
+        builder: (context) => BlocProvider<BookingCubit>(
+          create: (_) => BookingCubit(
+            controller: context.read<BookingController>(),
+          ),
+          child: _BookingView(
+            showTitle: widget.showTitle,
+            slotLabel: widget.slotLabel,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -158,16 +167,24 @@ class _BookingView extends StatelessWidget {
   }
 
   Future<void> _confirm(BuildContext context) async {
-    final controller = context.read<BookingController>();
-    final booking = await controller.confirm();
+    final cubit = context.read<BookingCubit>();
+    await cubit.confirm();
     if (!context.mounted) return;
 
-    if (booking == null) {
-      _showNotice(context, controller);
+    final result = cubit.state;
+    if (result.status == BookingActionStatus.failure) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(result.message ?? 'Booking failed.')),
+        );
+      cubit.reset();
       return;
     }
 
-    controller.takeNotice();
+    final booking = result.booking;
+    if (booking == null) return;
+
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -185,40 +202,48 @@ class _BookingView extends StatelessWidget {
         ],
       ),
     );
+    if (context.mounted) cubit.reset();
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<BookingController>();
+    return BlocBuilder<BookingCubit, BookingActionState>(
+      builder: (context, actionState) {
+        final controller = context.watch<BookingController>();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (context.mounted && !controller.submitting) {
-        _showNotice(context, controller);
-      }
-    });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted && !controller.submitting) {
+            _showNotice(context, controller);
+          }
+        });
 
-    final title = [showTitle, slotLabel].whereType<String>().join(' · ');
+        final title = [showTitle, slotLabel].whereType<String>().join(' · ');
+        final isSubmitting =
+            actionState.status == BookingActionStatus.submitting;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(title.isEmpty ? 'Book seats' : title)),
-      body: switch (controller.status) {
-        BookingLoadStatus.loading => const Center(
-          child: CircularProgressIndicator(),
-        ),
-        BookingLoadStatus.error => _ErrorView(
-          message: controller.loadError is BookingException
-              ? (controller.loadError! as BookingException).message
-              : 'Could not load the seats.',
-          onRetry: controller.retry,
-        ),
-        BookingLoadStatus.ready => _SeatsView(controller: controller),
+        return Scaffold(
+          appBar: AppBar(title: Text(title.isEmpty ? 'Book seats' : title)),
+          body: switch (controller.status) {
+            BookingLoadStatus.loading => const Center(
+              child: CircularProgressIndicator(),
+            ),
+            BookingLoadStatus.error => _ErrorView(
+              message: controller.loadError is BookingException
+                  ? (controller.loadError! as BookingException).message
+                  : 'Could not load the seats.',
+              onRetry: controller.retry,
+            ),
+            BookingLoadStatus.ready => _SeatsView(controller: controller),
+          },
+          bottomNavigationBar: controller.status == BookingLoadStatus.ready
+              ? _ConfirmBar(
+                  controller: controller,
+                  submitting: isSubmitting,
+                  onConfirm: () => _confirm(context),
+                )
+              : null,
+        );
       },
-      bottomNavigationBar: controller.status == BookingLoadStatus.ready
-          ? _ConfirmBar(
-              controller: controller,
-              onConfirm: () => _confirm(context),
-            )
-          : null,
     );
   }
 }
@@ -266,8 +291,8 @@ class _SeatsView extends StatelessWidget {
           style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 4),
         ),
         const SizedBox(height: 12),
-        FittedBox(
-          fit: BoxFit.scaleDown,
+        SizedBox(
+          width: double.infinity,
           child: SeatGrid(
             bookedSeats: slot.bookedSeats,
             selectedSeats: controller.selectedSeats,
@@ -283,9 +308,14 @@ class _SeatsView extends StatelessWidget {
 }
 
 class _ConfirmBar extends StatelessWidget {
-  const _ConfirmBar({required this.controller, required this.onConfirm});
+  const _ConfirmBar({
+    required this.controller,
+    required this.submitting,
+    required this.onConfirm,
+  });
 
   final BookingController controller;
+  final bool submitting;
   final VoidCallback onConfirm;
 
   @override
@@ -309,8 +339,10 @@ class _ConfirmBar extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             FilledButton(
-              onPressed: controller.canConfirm ? onConfirm : null,
-              child: controller.submitting
+              onPressed: controller.canConfirm && !submitting
+                  ? onConfirm
+                  : null,
+              child: submitting
                   ? const SizedBox.square(
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),

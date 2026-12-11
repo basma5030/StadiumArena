@@ -42,8 +42,9 @@ dependencies:
   flutter_local_notifications: ^19.0.0
   stadium_shared:
     path: ../stadium_shared
-  # State management (project decision: Provider).
+  # Provider owns app data; Cubit handles the booking confirmation flow.
   provider: ^6.1.2
+  flutter_bloc: ^9.1.1
 
 dev_dependencies:
   flutter_test:

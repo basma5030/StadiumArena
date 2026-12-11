@@ -7,9 +7,8 @@ import '../state/slots_controller.dart';
 import '../utils/ui_helpers.dart';
 import '../widgets/show_image.dart';
 import '../widgets/state_views.dart';
-import 'show_form_screen.dart';
+import '../routes/app_routes.dart';
 import 'slot_form_dialog.dart';
-import 'slot_seats_screen.dart';
 
 /// Show information + slot management (add / edit / delete / cancel).
 class ShowDetailsScreen extends StatelessWidget {
@@ -54,8 +53,9 @@ class _ShowDetailsViewState extends State<_ShowDetailsView> {
   }
 
   Future<void> _editShow(ShowModel show) async {
-    await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => ShowFormScreen(existing: show)),
+    await Navigator.of(context).pushNamed<String>(
+      VendorRoutes.showForm,
+      arguments: VendorShowFormRouteArgs(existing: show),
     );
   }
 
@@ -150,13 +150,12 @@ class _ShowDetailsViewState extends State<_ShowDetailsView> {
   }
 
   void _openSlotSeats(ShowModel show, SlotModel slot) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SlotSeatsScreen(
-          showId: show.id,
-          showTitle: show.title,
-          slotId: slot.id,
-        ),
+    Navigator.of(context).pushNamed<void>(
+      VendorRoutes.slotSeats,
+      arguments: VendorSlotSeatsRouteArgs(
+        showId: show.id,
+        showTitle: show.title,
+        slotId: slot.id,
       ),
     );
   }

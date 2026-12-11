@@ -8,10 +8,6 @@ import '../firestore_constants.dart';
 /// `readOnly`. The widget never talks to Firestore itself.
 ///
 /// Colors: white = available, grey = booked, green = selected by this user.
-///
-/// NOTE: basic version written with the booking feature (Member 5). Member 4
-/// owns this widget and may refine the layout to match the project sheet
-/// without changing the constructor.
 class SeatGrid extends StatelessWidget {
   const SeatGrid({
     super.key,
@@ -41,43 +37,33 @@ class SeatGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final booked = bookedSeats.toSet();
-    final rows = <Widget>[];
+    final seatCount =
+        StadiumLimits.maxSeatNumber - StadiumLimits.minSeatNumber + 1;
 
-    for (
-      var start = StadiumLimits.minSeatNumber;
-      start <= StadiumLimits.maxSeatNumber;
-      start += seatsPerRow
-    ) {
-      final end = (start + seatsPerRow - 1).clamp(
-        start,
-        StadiumLimits.maxSeatNumber,
-      );
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var seat = start; seat <= end; seat++)
-                _SeatTile(
-                  number: seat,
-                  isBooked: booked.contains(seat),
-                  isSelected: selectedSeats.contains(seat),
-                  onTap:
-                      readOnly ||
-                          !enabled ||
-                          booked.contains(seat) ||
-                          onSeatTap == null
-                      ? null
-                      : () => onSeatTap!(seat),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
+    return GridView.builder(
+      padding: EdgeInsets.zero,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: seatsPerRow,
+        mainAxisExtent: 46,
+      ),
+      itemCount: seatCount,
+      itemBuilder: (context, index) {
+        final seat = StadiumLimits.minSeatNumber + index;
+        final isBooked = booked.contains(seat);
 
-    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+        return _SeatTile(
+          number: seat,
+          isBooked: isBooked,
+          isSelected: selectedSeats.contains(seat),
+          onTap:
+              readOnly || !enabled || isBooked || onSeatTap == null
+                  ? null
+                  : () => onSeatTap!(seat),
+        );
+      },
+    );
   }
 }
 
@@ -97,16 +83,20 @@ class _SeatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color fill;
-    final Color text;
+    final Color chairColor;
+    final Color numberColor;
     if (isBooked) {
       fill = SeatGrid.bookedColor;
-      text = Colors.black54;
+      chairColor = const Color(0xFF616161);
+      numberColor = Colors.black87;
     } else if (isSelected) {
       fill = SeatGrid.selectedColor;
-      text = Colors.white;
+      chairColor = const Color(0xFF1B5E20);
+      numberColor = Colors.white;
     } else {
       fill = SeatGrid.availableColor;
-      text = Colors.black87;
+      chairColor = const Color(0xFF455A64);
+      numberColor = const Color(0xFF263238);
     }
 
     final state = isBooked
@@ -117,30 +107,52 @@ class _SeatTile extends StatelessWidget {
       label: 'Seat $number, $state',
       button: onTap != null,
       child: Padding(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.all(2),
         child: Material(
           key: ValueKey('seat-$number'),
           color: fill,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             side: const BorderSide(color: Colors.black26),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             onTap: onTap,
-            child: SizedBox(
-              width: 34,
-              height: 34,
-              child: Center(
-                child: Text(
-                  '$number',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: text,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.event_seat,
+                  size: 38,
+                  color: chairColor,
+                ),
+                Positioned(
+                  top: 14,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 20),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 2,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.white.withValues(alpha: 0.92)
+                          : Colors.white.withValues(alpha: 0.88),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '$number',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 9,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                        color: isSelected ? chairColor : numberColor,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

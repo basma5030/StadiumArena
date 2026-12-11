@@ -9,7 +9,23 @@ Future<void> pumpGrid(WidgetTester tester, Widget grid) =>
     tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: grid))));
 
 void main() {
-  testWidgets('shows 47 seats with the right colors', (tester) async {
+  testWidgets('uses a non-scrollable GridView with eight seats per row', (
+    tester,
+  ) async {
+    await pumpGrid(tester, const SeatGrid(bookedSeats: []));
+
+    final grid = tester.widget<GridView>(find.byType(GridView));
+    final delegate =
+        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+
+    expect(delegate.crossAxisCount, 8);
+    expect(grid.shrinkWrap, isTrue);
+    expect(grid.physics, isA<NeverScrollableScrollPhysics>());
+  });
+
+  testWidgets('shows 47 numbered cinema-style seats with the right colors', (
+    tester,
+  ) async {
     await pumpGrid(
       tester,
       const SeatGrid(bookedSeats: [1, 2], selectedSeats: {5}),
@@ -17,8 +33,10 @@ void main() {
 
     for (var seat = 1; seat <= 47; seat++) {
       expect(find.byKey(ValueKey('seat-$seat')), findsOneWidget);
+      expect(find.text('$seat'), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('seat-48')), findsNothing);
+    expect(find.byIcon(Icons.event_seat), findsNWidgets(47));
     expect(seatColor(tester, 1), SeatGrid.bookedColor);
     expect(seatColor(tester, 5), SeatGrid.selectedColor);
     expect(seatColor(tester, 10), SeatGrid.availableColor);
@@ -42,6 +60,18 @@ void main() {
     await pumpGrid(
       tester,
       SeatGrid(bookedSeats: const [], onSeatTap: tapped.add, readOnly: true),
+    );
+
+    await tester.tap(find.text('4'));
+
+    expect(tapped, isEmpty);
+  });
+
+  testWidgets('disabled grid ignores taps', (tester) async {
+    final tapped = <int>[];
+    await pumpGrid(
+      tester,
+      SeatGrid(bookedSeats: const [], onSeatTap: tapped.add, enabled: false),
     );
 
     await tester.tap(find.text('4'));

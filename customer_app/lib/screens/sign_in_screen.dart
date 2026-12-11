@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
-import 'sign_up_screen.dart';
+import '../routes/app_routes.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.authService});
@@ -64,10 +64,9 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _openSignUp() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => SignUpScreen(authService: widget.authService),
-      ),
+    await Navigator.of(context).pushNamed<bool>(
+      CustomerRoutes.signUp,
+      arguments: CustomerAuthRouteArgs(authService: widget.authService),
     );
     if (mounted && widget.authService.currentUser != null) {
       Navigator.of(context).pop(true);
