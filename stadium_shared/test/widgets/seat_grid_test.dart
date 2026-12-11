@@ -9,6 +9,20 @@ Future<void> pumpGrid(WidgetTester tester, Widget grid) =>
     tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: grid))));
 
 void main() {
+  testWidgets('uses a non-scrollable GridView with eight seats per row', (
+    tester,
+  ) async {
+    await pumpGrid(tester, const SeatGrid(bookedSeats: []));
+
+    final grid = tester.widget<GridView>(find.byType(GridView));
+    final delegate =
+        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+
+    expect(delegate.crossAxisCount, 8);
+    expect(grid.shrinkWrap, isTrue);
+    expect(grid.physics, isA<NeverScrollableScrollPhysics>());
+  });
+
   testWidgets('shows 47 seats with the right colors', (tester) async {
     await pumpGrid(
       tester,

@@ -8,10 +8,6 @@ import '../firestore_constants.dart';
 /// `readOnly`. The widget never talks to Firestore itself.
 ///
 /// Colors: white = available, grey = booked, green = selected by this user.
-///
-/// NOTE: basic version written with the booking feature (Member 5). Member 4
-/// owns this widget and may refine the layout to match the project sheet
-/// without changing the constructor.
 class SeatGrid extends StatelessWidget {
   const SeatGrid({
     super.key,
@@ -41,43 +37,35 @@ class SeatGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final booked = bookedSeats.toSet();
-    final rows = <Widget>[];
+    final seatCount =
+        StadiumLimits.maxSeatNumber - StadiumLimits.minSeatNumber + 1;
 
-    for (
-      var start = StadiumLimits.minSeatNumber;
-      start <= StadiumLimits.maxSeatNumber;
-      start += seatsPerRow
-    ) {
-      final end = (start + seatsPerRow - 1).clamp(
-        start,
-        StadiumLimits.maxSeatNumber,
-      );
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var seat = start; seat <= end; seat++)
-                _SeatTile(
-                  number: seat,
-                  isBooked: booked.contains(seat),
-                  isSelected: selectedSeats.contains(seat),
-                  onTap:
-                      readOnly ||
-                          !enabled ||
-                          booked.contains(seat) ||
-                          onSeatTap == null
-                      ? null
-                      : () => onSeatTap!(seat),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
+    return GridView.builder(
+      padding: EdgeInsets.zero,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: seatsPerRow,
+        // Keep the existing seat-row height while allowing each column
+        // to adapt to the available screen width.
+        mainAxisExtent: 46,
+      ),
+      itemCount: seatCount,
+      itemBuilder: (context, index) {
+        final seat = StadiumLimits.minSeatNumber + index;
+        final isBooked = booked.contains(seat);
 
-    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+        return _SeatTile(
+          number: seat,
+          isBooked: isBooked,
+          isSelected: selectedSeats.contains(seat),
+          onTap:
+              readOnly || !enabled || isBooked || onSeatTap == null
+                  ? null
+                  : () => onSeatTap!(seat),
+        );
+      },
+    );
   }
 }
 
@@ -129,7 +117,7 @@ class _SeatTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
             onTap: onTap,
             child: SizedBox(
-              width: 34,
+              width: double.infinity,
               height: 34,
               child: Center(
                 child: Text(
