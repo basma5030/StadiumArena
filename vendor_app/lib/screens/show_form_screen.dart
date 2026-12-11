@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../services/show_image_service.dart';
-import 'camera_capture_screen.dart';
+import '../routes/app_routes.dart';
 import '../state/shows_controller.dart';
 import '../utils/ui_helpers.dart';
 import '../widgets/show_image.dart';
@@ -73,11 +73,9 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
     try {
       String? encoded;
       if (Platform.isWindows && source == ImageSource.camera) {
-        final photo = await Navigator.of(context).push<dynamic>(
-          MaterialPageRoute(
-            builder: (_) => const CameraCaptureScreen(),
-          ),
-        );
+        final photo = await Navigator.of(
+          context,
+        ).pushNamed<dynamic>(VendorRoutes.cameraCapture);
         if (photo != null) {
           encoded = compressImageToBase64(await photo.readAsBytes());
         }

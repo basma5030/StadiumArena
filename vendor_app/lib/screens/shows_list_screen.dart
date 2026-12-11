@@ -7,23 +7,23 @@ import '../state/shows_controller.dart';
 import '../utils/ui_helpers.dart';
 import '../widgets/show_image.dart';
 import '../widgets/state_views.dart';
-import 'show_details_screen.dart';
-import 'show_form_screen.dart';
-import 'vendor_notifications_screen.dart';
+import '../routes/app_routes.dart';
 
 /// Home of the vendor app (no login): the list of current shows.
 class ShowsListScreen extends StatelessWidget {
   const ShowsListScreen({super.key});
 
   Future<void> _addShow(BuildContext context) async {
-    final showId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const ShowFormScreen()),
+    final showId = await Navigator.of(context).pushNamed<String>(
+      VendorRoutes.showForm,
+      arguments: const VendorShowFormRouteArgs(),
     );
     if (showId == null || !context.mounted) return;
 
     // Go straight to the new show so the vendor can add its slots.
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ShowDetailsScreen(showId: showId)),
+    await Navigator.of(context).pushNamed<void>(
+      VendorRoutes.showDetails,
+      arguments: VendorShowDetailsRouteArgs(showId: showId),
     );
   }
 
@@ -56,10 +56,8 @@ class ShowsListScreen extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const VendorNotificationsScreen(),
-              ),
+            onPressed: () => Navigator.of(context).pushNamed<void>(
+              VendorRoutes.notifications,
             ),
             icon: Badge(
               isLabelVisible: notifications.unreadCount > 0,
@@ -108,10 +106,9 @@ class _ShowsList extends StatelessWidget {
               '${show.slotCount}/${StadiumLimits.maxSlotsPerShow} slots',
             ),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ShowDetailsScreen(showId: show.id),
-              ),
+            onTap: () => Navigator.of(context).pushNamed<void>(
+              VendorRoutes.showDetails,
+              arguments: VendorShowDetailsRouteArgs(showId: show.id),
             ),
           ),
         );

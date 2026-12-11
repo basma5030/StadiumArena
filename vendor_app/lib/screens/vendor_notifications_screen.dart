@@ -2,8 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../notifications/vendor_notification_service.dart';
-import 'show_details_screen.dart';
-import 'slot_seats_screen.dart';
+import '../routes/app_routes.dart';
 
 class VendorNotificationsScreen extends StatefulWidget {
   const VendorNotificationsScreen({super.key});
@@ -77,18 +76,22 @@ class _VendorNotificationsScreenState extends State<VendorNotificationsScreen> {
                     final showId = item.data['showId']?.toString() ?? '';
                     if (showId.isEmpty || !context.mounted) return;
                     final slotId = item.data['slotId']?.toString() ?? '';
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => slotId.isEmpty
-                            ? ShowDetailsScreen(showId: showId)
-                            : SlotSeatsScreen(
-                                showId: showId,
-                                showTitle: item.data['showTitle']?.toString() ??
-                                    'Show seats',
-                                slotId: slotId,
-                              ),
-                      ),
-                    );
+                    if (slotId.isEmpty) {
+                      Navigator.of(context).pushNamed<void>(
+                        VendorRoutes.showDetails,
+                        arguments: VendorShowDetailsRouteArgs(showId: showId),
+                      );
+                    } else {
+                      Navigator.of(context).pushNamed<void>(
+                        VendorRoutes.slotSeats,
+                        arguments: VendorSlotSeatsRouteArgs(
+                          showId: showId,
+                          showTitle:
+                              item.data['showTitle']?.toString() ?? 'Show seats',
+                          slotId: slotId,
+                        ),
+                      );
+                    }
                   },
                 );
               },

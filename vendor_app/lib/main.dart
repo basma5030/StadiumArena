@@ -12,8 +12,7 @@ import 'notifications/booking_notifier.dart';
 import 'notifications/booking_background_service.dart';
 import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
-import 'screens/show_details_screen.dart';
-import 'screens/slot_seats_screen.dart';
+import 'routes/app_routes.dart';
 
 /// Server-triggered FCM is disabled on the current Spark project because
 /// Cloud Functions have not been deployed. Local booking alerts remain active.
@@ -104,21 +103,19 @@ void _openVendorNotification(Map<String, dynamic> data) {
 
   final slotId = data['slotId']?.toString() ?? '';
   if (slotId.isNotEmpty) {
-    navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => SlotSeatsScreen(
-          showId: showId,
-          showTitle: data['showTitle']?.toString() ?? 'Show seats',
-          slotId: slotId,
-        ),
+    navigator.pushNamed<void>(
+      VendorRoutes.slotSeats,
+      arguments: VendorSlotSeatsRouteArgs(
+        showId: showId,
+        showTitle: data['showTitle']?.toString() ?? 'Show seats',
+        slotId: slotId,
       ),
     );
     return;
   }
-  navigator.push(
-    MaterialPageRoute<void>(
-      builder: (_) => ShowDetailsScreen(showId: showId),
-    ),
+  navigator.pushNamed<void>(
+    VendorRoutes.showDetails,
+    arguments: VendorShowDetailsRouteArgs(showId: showId),
   );
 }
 

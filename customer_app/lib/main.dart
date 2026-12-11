@@ -5,9 +5,14 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'firebase_options.dart';
+import 'booking/booking_screen.dart';
+import 'routes/app_routes.dart';
 import 'screens/customer_notification_details_screen.dart';
+import 'screens/customer_notifications_screen.dart';
 import 'screens/show_details_screen.dart';
 import 'screens/shows_list_screen.dart';
+import 'screens/sign_in_screen.dart';
+import 'screens/sign_up_screen.dart';
 import 'services/customer_notification_service.dart';
 import 'services/auth_service.dart';
 import 'services/mock_show_service.dart';
@@ -75,25 +80,92 @@ Future<void> main() async {
   });
 }
 
+Route<dynamic>? _onGenerateCustomerRoute(RouteSettings settings) {
+  switch (settings.name) {
+    case CustomerRoutes.signIn:
+      final args = settings.arguments;
+      if (args is! CustomerAuthRouteArgs) return null;
+      return MaterialPageRoute<bool>(
+        settings: settings,
+        builder: (_) => SignInScreen(authService: args.authService),
+      );
+    case CustomerRoutes.signUp:
+      final args = settings.arguments;
+      if (args is! CustomerAuthRouteArgs) return null;
+      return MaterialPageRoute<bool>(
+        settings: settings,
+        builder: (_) => SignUpScreen(authService: args.authService),
+      );
+    case CustomerRoutes.showDetails:
+      final args = settings.arguments;
+      if (args is! CustomerShowDetailsRouteArgs) return null;
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => ShowDetailsScreen(
+          showId: args.showId,
+          showService: args.showService,
+          onSlotSelected: args.onSlotSelected,
+        ),
+      );
+    case CustomerRoutes.booking:
+      final args = settings.arguments;
+      if (args is! CustomerBookingRouteArgs) return null;
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => BookingScreen(
+          showId: args.showId,
+          slotId: args.slotId,
+          showTitle: args.showTitle,
+          slotLabel: args.slotLabel,
+          userId: args.userId,
+          bookingService: args.bookingService,
+          auth: args.auth,
+          authService: args.authService,
+        ),
+      );
+    case CustomerRoutes.notifications:
+      final args = settings.arguments;
+      if (args is! CustomerNotificationsRouteArgs) return null;
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => CustomerNotificationsScreen(
+          userId: args.userId,
+          onOpen: args.onOpen,
+          firestore: args.firestore,
+        ),
+      );
+    case CustomerRoutes.notificationDetails:
+      final args = settings.arguments;
+      if (args is! CustomerNotificationDetailsRouteArgs) return null;
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => CustomerNotificationDetailsScreen(
+          title: args.title,
+          body: args.body,
+        ),
+      );
+    default:
+      return null;
+  }
+}
+
 void _openCustomerNotification(Map<String, dynamic> data) {
   final navigator = customerNavigatorKey.currentState;
   if (navigator == null) return;
   final route = data['route']?.toString() ?? '';
   final showId = data['showId']?.toString() ?? '';
   if (route == 'show_details' && showId.isNotEmpty) {
-    navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => ShowDetailsScreen(showId: showId),
-      ),
+    navigator.pushNamed<void>(
+      CustomerRoutes.showDetails,
+      arguments: CustomerShowDetailsRouteArgs(showId: showId),
     );
     return;
   }
-  navigator.push(
-    MaterialPageRoute<void>(
-      builder: (_) => CustomerNotificationDetailsScreen(
-        title: data['title']?.toString() ?? 'Stadium Arena',
-        body: data['body']?.toString() ?? 'You have a show update.',
-      ),
+  navigator.pushNamed<void>(
+    CustomerRoutes.notificationDetails,
+    arguments: CustomerNotificationDetailsRouteArgs(
+      title: data['title']?.toString() ?? 'Stadium Arena',
+      body: data['body']?.toString() ?? 'You have a show update.',
     ),
   );
 }
@@ -110,6 +182,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Stadium Arena',
       theme: ThemeData(useMaterial3: true),
+      onGenerateRoute: _onGenerateCustomerRoute,
       home: ShowsListScreen(
         authService: AuthService(),
         showService: _useMockData ? MockShowService() : null,

@@ -4,8 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../services/auth_service.dart';
-import '../screens/sign_in_screen.dart';
-import '../screens/sign_up_screen.dart';
+import '../routes/app_routes.dart';
 import 'booking_controller.dart';
 
 /// Seat selection and booking for one slot.
@@ -57,12 +56,9 @@ class _BookingScreenState extends State<BookingScreen> {
         await _auth.signOut();
       }
       if (!mounted) return;
-      await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => register
-              ? SignUpScreen(authService: _authService)
-              : SignInScreen(authService: _authService),
-        ),
+      await Navigator.of(context).pushNamed<bool>(
+        register ? CustomerRoutes.signUp : CustomerRoutes.signIn,
+        arguments: CustomerAuthRouteArgs(authService: _authService),
       );
       if (mounted) setState(() {});
     } catch (error) {
