@@ -266,8 +266,8 @@ class _SeatsView extends StatelessWidget {
           style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 4),
         ),
         const SizedBox(height: 12),
-        FittedBox(
-          fit: BoxFit.scaleDown,
+        SizedBox(
+          width: double.infinity,
           child: SeatGrid(
             bookedSeats: slot.bookedSeats,
             selectedSeats: controller.selectedSeats,
