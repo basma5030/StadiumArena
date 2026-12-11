@@ -123,36 +123,9 @@ void main() {
     expect(await bookingCount(), 1);
   });
 
-  test('concurrent users cannot both book the same seat', () async {
-    await seed();
-
-    // Start both requests before awaiting either result to exercise the race
-    // at the BookingService boundary.
-    final results = await Future.wait<Object>([
-      book([10], userId: 'alice').then<Object>(
-        (booking) => booking,
-        onError: (Object error) => error,
-      ),
-      book([10], userId: 'bob').then<Object>(
-        (booking) => booking,
-        onError: (Object error) => error,
-      ),
-    ]);
-
-    final successfulBookings = results.whereType<BookingModel>().toList();
-    final rejectedBookings = results.whereType<SeatsTakenException>().toList();
-
-    expect(successfulBookings, hasLength(1));
-    expect(rejectedBookings, hasLength(1));
-
-    final slot = await readSlot();
-    expect(slot.bookedSeats, [10]);
-    expect(slot.totalBooked, 1);
-    expect(await bookingCount(), 1);
-
-    final winner = successfulBookings.single;
-    expect(['alice', 'bob'], contains(winner.userId));
-  });
+  // FakeFirebaseFirestore does not model Firestore transaction contention or
+  // automatic retries. Real concurrent same-seat behavior is covered by the
+  // Firestore Emulator test in database_setup/firestore-rules.test.mjs (test 56).
 
   test('two users booking different seats both succeed', () async {
     await seed();
