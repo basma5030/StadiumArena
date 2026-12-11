@@ -23,7 +23,9 @@ void main() {
     expect(grid.physics, isA<NeverScrollableScrollPhysics>());
   });
 
-  testWidgets('shows 47 seats with the right colors', (tester) async {
+  testWidgets('shows 47 numbered cinema-style seats with the right colors', (
+    tester,
+  ) async {
     await pumpGrid(
       tester,
       const SeatGrid(bookedSeats: [1, 2], selectedSeats: {5}),
@@ -31,8 +33,10 @@ void main() {
 
     for (var seat = 1; seat <= 47; seat++) {
       expect(find.byKey(ValueKey('seat-$seat')), findsOneWidget);
+      expect(find.text('$seat'), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('seat-48')), findsNothing);
+    expect(find.byIcon(Icons.event_seat), findsNWidgets(47));
     expect(seatColor(tester, 1), SeatGrid.bookedColor);
     expect(seatColor(tester, 5), SeatGrid.selectedColor);
     expect(seatColor(tester, 10), SeatGrid.availableColor);
@@ -56,6 +60,18 @@ void main() {
     await pumpGrid(
       tester,
       SeatGrid(bookedSeats: const [], onSeatTap: tapped.add, readOnly: true),
+    );
+
+    await tester.tap(find.text('4'));
+
+    expect(tapped, isEmpty);
+  });
+
+  testWidgets('disabled grid ignores taps', (tester) async {
+    final tapped = <int>[];
+    await pumpGrid(
+      tester,
+      SeatGrid(bookedSeats: const [], onSeatTap: tapped.add, enabled: false),
     );
 
     await tester.tap(find.text('4'));
