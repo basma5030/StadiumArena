@@ -62,7 +62,7 @@ class CustomerNotificationsRouteArgs {
   });
 
   final String userId;
-  final ValueChanged<Map<String, dynamic>> onOpen;
+  final void Function(Map<String, dynamic>) onOpen;
   final FirebaseFirestore? firestore;
 }
 
