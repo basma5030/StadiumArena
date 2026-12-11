@@ -143,7 +143,10 @@ void main() {
       await _seedMockShows(firestore);
 
       await tester.pumpWidget(
-        MaterialApp(home: ShowsListScreen(showService: showService)),
+        MaterialApp(
+          onGenerateRoute: onGenerateCustomerRoute,
+          home: ShowsListScreen(showService: showService),
+        ),
       );
       await tester.pumpAndSettle();
 
