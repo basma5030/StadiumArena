@@ -80,7 +80,7 @@ Future<void> main() async {
   });
 }
 
-Route<dynamic>? _onGenerateCustomerRoute(RouteSettings settings) {
+Route<dynamic>? onGenerateCustomerRoute(RouteSettings settings) {
   switch (settings.name) {
     case CustomerRoutes.signIn:
       final args = settings.arguments;
@@ -182,7 +182,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Stadium Arena',
       theme: ThemeData(useMaterial3: true),
-      onGenerateRoute: _onGenerateCustomerRoute,
+      onGenerateRoute: onGenerateCustomerRoute,
       home: ShowsListScreen(
         authService: AuthService(),
         showService: _useMockData ? MockShowService() : null,
