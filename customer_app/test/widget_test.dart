@@ -6,6 +6,7 @@ import 'package:stadium_shared/stadium_shared.dart';
 
 import 'package:customer_app/booking/booking_screen.dart';
 import 'package:customer_app/services/auth_service.dart';
+import 'package:customer_app/main.dart' show onGenerateCustomerRoute;
 import 'package:customer_app/screens/show_details_screen.dart';
 import 'package:customer_app/screens/shows_list_screen.dart';
 import 'package:customer_app/screens/customer_notifications_screen.dart';
@@ -126,7 +127,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: ShowsListScreen(showService: showService)),
+      MaterialApp(
+          onGenerateRoute: onGenerateCustomerRoute,
+          home: ShowsListScreen(showService: showService),
+        ),
     );
     await tester.pumpAndSettle();
 
@@ -238,6 +242,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        onGenerateRoute: onGenerateCustomerRoute,
         home: ShowsListScreen(
           showService: showService,
           bookingService: BookingService(firestore: firestore),
