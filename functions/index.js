@@ -13,6 +13,7 @@ const {
   sendCustomerPushToDevices,
   sendVendorPush,
   buildCustomerRegistrationNotification,
+  buildVendorBookingNotification,
   shouldSuppressSlotNotification,
 } = require("./notification_delivery");
 
@@ -145,13 +146,23 @@ exports.onBookingCreated = onDocumentCreated({ document: "bookings/{bookingId}",
   ]);
   const showTitle = showSnapshot.exists ? showSnapshot.get("title") : "A show";
   const slotLabel = slotSnapshot.exists ? slotSnapshot.get("label") : booking.slotId;
+  const bookedTotal = slotSnapshot.exists
+    ? slotSnapshot.get("totalBooked")
+    : (booking.seats || []).length;
+  const summary = buildVendorBookingNotification({
+    showTitle,
+    slotLabel,
+    seats: booking.seats || [],
+    totalBooked: bookedTotal,
+    totalSeats: slotSnapshot.exists ? slotSnapshot.get("totalSeats") : 47,
+  });
   await notifyVendor({
     notificationId: safeId(`booking_${event.params.bookingId}`),
-    title: "New seat booking",
-    body: `${showTitle} · ${slotLabel}: seats ${(booking.seats || []).join(", ")} booked.`,
+    ...summary,
     type: "booking_created", showId: booking.showId, showTitle,
     slotId: booking.slotId, slotLabel,
     bookingId: event.params.bookingId, seats: booking.seats || [],
+    totalBooked: bookedTotal,
   });
 });
 
