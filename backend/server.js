@@ -6,7 +6,7 @@ const { getMessaging } = require("firebase-admin/messaging");
 
 const PORT = Number(process.env.PORT || 8080);
 const POLL_INTERVAL_MS = Math.max(10000, Number(process.env.POLL_INTERVAL_MS || 30000));
-const VENDOR_TOPIC = process.env.VENDOR_FCM_TOPIC || "vendor_all_devices";
+const VENDOR_FCM_TOKEN = (process.env.VENDOR_FCM_TOKEN || "").trim();
 const SEATS_PER_SLOT = 47;
 const LOCK_TTL_MS = 2 * 60 * 1000;
 
@@ -102,7 +102,7 @@ async function buildVendorPayload(bookingId, booking) {
     " booked. Total booked: " + totalBooked + "/" + totalSeats + ".";
 
   return {
-    topic: VENDOR_TOPIC,
+    token: VENDOR_FCM_TOKEN,
     data: {
       type: "booking_created",
       route: "vendor_booking",
@@ -132,6 +132,10 @@ async function buildVendorPayload(bookingId, booking) {
 async function deliverBooking(document) {
   const booking = document.data();
   if (booking.status !== "confirmed" || !booking.showId || !booking.slotId) return;
+  if (!VENDOR_FCM_TOKEN || VENDOR_FCM_TOKEN.length < 20) {
+    console.error("Vendor FCM delivery is disabled: configure VENDOR_FCM_TOKEN for the trusted Vendor phone.");
+    return;
+  }
 
   const eventRef = db.collection("vendorNotificationEvents")
     .doc(safeId("booking_" + document.id));
@@ -233,56 +237,68 @@ async function notifyConfirmedCustomers({ eventId, showId, slotId = "", showTitl
 async function processTrackedChange({ stateId, kind, currentValue, showId, slotId = "", showTitle, title, body, type }) {
   const stateRef = db.collection("backendNotificationState").doc(stateId);
   const nextHash = stableHash(currentValue);
-  const previous = await stateRef.get();
-  if (!previous.exists) {
-    await stateRef.create({
-      hash: nextHash,
-      kind,
-      showId,
-      showTitle,
-      initializedAt: Timestamp.now(),
-    });
-    return;
-  }
-  if (previous.get("hash") === nextHash) {
-    // Backfill metadata for state documents created by earlier worker builds.
-    await stateRef.set({ kind, showId, showTitle }, { merge: true });
-    return;
-  }
 
-  const eventId = safeId("change_" + stateId + "_" + nextHash);
-  const eventRef = db.collection("backendNotificationEvents").doc(eventId);
-  if (!await claimNotification(eventRef)) {
-    // If a prior worker sent successfully but crashed before updating the
-    // tracked hash, advance the state without sending the same event again.
-    const completedEvent = await eventRef.get();
-    if (completedEvent.exists && completedEvent.get("status") === "sent") {
-      await stateRef.set({
+  // Reserve a durable transition before sending. Retries reuse the same
+  // pending event ID, while a later return to an earlier value gets a new ID.
+  const pending = await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(stateRef);
+    if (!snapshot.exists) {
+      transaction.create(stateRef, {
         hash: nextHash,
+        transitionSequence: 0,
+        pending: null,
         kind,
         showId,
         showTitle,
-        updatedAt: Timestamp.now(),
-      }, { merge: true });
+        initializedAt: Timestamp.now(),
+      });
+      return null;
+    }
+
+    const existingPending = snapshot.get("pending");
+    if (existingPending && existingPending.eventId) return existingPending;
+
+    if (snapshot.get("hash") === nextHash) {
+      transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
+      return null;
+    }
+
+    const sequence = Number(snapshot.get("transitionSequence") || 0) + 1;
+    const eventId = safeId("change_" + stateId + "_" + sequence + "_" + nextHash);
+    const reservation = {
+      eventId, hash: nextHash, sequence, kind, showId, slotId,
+      showTitle, title, body, type,
+    };
+    transaction.set(stateRef, { pending: reservation, kind, showId, showTitle }, { merge: true });
+    return reservation;
+  });
+
+  if (!pending) return;
+
+  const eventRef = db.collection("backendNotificationEvents").doc(pending.eventId);
+  const claimed = await claimNotification(eventRef);
+  if (!claimed) {
+    const completedEvent = await eventRef.get();
+    if (completedEvent.exists && completedEvent.get("status") === "sent") {
+      await finalizeTrackedChange(stateRef, pending);
     }
     return;
   }
 
   try {
-    await notifyConfirmedCustomers({ eventId, showId, slotId, showTitle, title, body, type });
+    await notifyConfirmedCustomers({
+      eventId: pending.eventId,
+      showId: pending.showId,
+      slotId: pending.slotId || "",
+      showTitle: pending.showTitle,
+      title: pending.title,
+      body: pending.body,
+      type: pending.type,
+    });
     await eventRef.set({
-      status: "sent",
-      sentAt: Timestamp.now(),
-      lockedAt: null,
-      lastError: null,
+      status: "sent", sentAt: Timestamp.now(), lockedAt: null, lastError: null,
     }, { merge: true });
-    await stateRef.set({
-      hash: nextHash,
-      kind,
-      showId,
-      showTitle,
-      updatedAt: Timestamp.now(),
-    }, { merge: true });
+    await finalizeTrackedChange(stateRef, pending);
   } catch (error) {
     await eventRef.set({
       status: "pending",
@@ -292,6 +308,24 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
     }, { merge: true });
     throw error;
   }
+}
+
+async function finalizeTrackedChange(stateRef, pending) {
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(stateRef);
+    if (!snapshot.exists) return;
+    const currentPending = snapshot.get("pending");
+    if (!currentPending || currentPending.eventId !== pending.eventId) return;
+    transaction.set(stateRef, {
+      hash: pending.hash,
+      transitionSequence: pending.sequence,
+      pending: null,
+      kind: pending.kind,
+      showId: pending.showId,
+      showTitle: pending.showTitle,
+      updatedAt: Timestamp.now(),
+    }, { merge: true });
+  });
 }
 
 async function pollShowAndSlotChanges() {
