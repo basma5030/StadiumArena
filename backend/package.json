@@ -1,0 +1,16 @@
+{
+  "name": "stadium-arena-notification-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone OAuth 2.0 / Firebase Admin notification worker for Stadium Arena (no Cloud Functions required).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
