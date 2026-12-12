@@ -292,6 +292,7 @@ async function pollBookings() {
       if (shuttingDown) break;
       await deliverBooking(document);
     }
+    if (!shuttingDown) await pollShowAndSlotChanges();
   } catch (error) {
     console.error("Booking poll failed", error);
   } finally {
