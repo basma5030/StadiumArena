@@ -44,7 +44,7 @@ class BookingCubit extends Cubit<BookingActionState> {
       emit(
         BookingActionState(
           status: BookingActionStatus.failure,
-          message: message ?? 'Please select at least one available seat.',
+          message: message ?? 'Booking could not be completed. Please try again.',
         ),
       );
     }
