@@ -236,7 +236,21 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
 
   const eventId = safeId("change_" + stateId + "_" + nextHash);
   const eventRef = db.collection("backendNotificationEvents").doc(eventId);
-  if (!await claimNotification(eventRef)) return;
+  if (!await claimNotification(eventRef)) {
+    // If a prior worker sent successfully but crashed before updating the
+    // tracked hash, advance the state without sending the same event again.
+    const completedEvent = await eventRef.get();
+    if (completedEvent.exists && completedEvent.get("status") === "sent") {
+      await stateRef.set({
+        hash: nextHash,
+        kind,
+        showId,
+        showTitle,
+        updatedAt: Timestamp.now(),
+      }, { merge: true });
+    }
+    return;
+  }
 
   try {
     await notifyConfirmedCustomers({ eventId, showId, slotId, showTitle, title, body, type });
