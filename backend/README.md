@@ -53,9 +53,15 @@ notification permissions.
 - Scans confirmed bookings and sends one topic message per booking.
 - Counts confirmed seats across every slot in the show.
 - Calculates capacity as the actual number of slot documents multiplied by 47.
+- Polls show and slot documents and detects changes to the same fields previously covered by notification triggers (show title, description, date, image, status; slot label, start time, status).
+- For each detected change, writes an inbox item under every customer with a confirmed booking for that show (or slot) and sends to that customer's registered device tokens.
+- Persists per-device delivery markers so a later poll retries failed sends without resending to devices already marked sent.
+- The first poll establishes a baseline for existing shows and slots; it does not send retroactive update alerts for changes made before the worker first observed them.
+
+Customer update detection is polling-based, so delivery latency is bounded by the poll interval plus host availability. This is not an event-driven trigger.
 - Uses a Firestore transaction and a short processing lease to prevent normal
   concurrent duplicate sends and to retry failed sends on a later poll.
-- The Vendor Flutter app keeps its existing local notification inbox.
+- The Vendor Flutter app keeps its existing local notification inbox. The local booking watcher is opt-in and disabled by default to avoid duplicating backend booking pushes.
 
 As with any external push service, a process crash after FCM accepts a message
 but before the sent marker is committed can cause a rare duplicate on retry.
