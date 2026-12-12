@@ -116,6 +116,17 @@ service cloud.firestore {
         && !existsAfter(slotPath(showId, slotId));
     }
 
+    // A show document must never be removed while any child slot remains.
+    // Hard deletion is allowed only when all stable slot IDs are absent after
+    // the same atomic batch; otherwise use the cancelled (soft-delete) state.
+    function allSlotsDeletedAfter(showId) {
+      return !existsAfter(slotPath(showId, 'slot-1'))
+        && !existsAfter(slotPath(showId, 'slot-2'))
+        && !existsAfter(slotPath(showId, 'slot-3'))
+        && !existsAfter(slotPath(showId, 'slot-4'))
+        && !existsAfter(slotPath(showId, 'slot-5'));
+    }
+
     function exactlyOneSlotCreated(showId) {
       return (slotCreated(showId, 'slot-1') ? 1 : 0)
         + (slotCreated(showId, 'slot-2') ? 1 : 0)
@@ -296,9 +307,9 @@ service cloud.firestore {
         && (!changed('updatedAt')
           || request.resource.data.updatedAt == request.time);
 
-      // Hard delete. Slots with booked seats can never be deleted (see the
-      // slot rule), so a batch that deletes a booked show fails as a whole.
-      allow delete: if request.auth == null;
+      // Hard delete is allowed only with every child slot removed in the
+      // same batch. This prevents orphaned subcollection documents.
+      allow delete: if request.auth == null && allSlotsDeletedAfter(showId);
 
       match /slots/{slotId} {
         allow read: if get(showPath(showId)).data.status == 'active';
