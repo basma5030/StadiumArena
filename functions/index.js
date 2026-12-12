@@ -146,15 +146,24 @@ exports.onBookingCreated = onDocumentCreated({ document: "bookings/{bookingId}",
   ]);
   const showTitle = showSnapshot.exists ? showSnapshot.get("title") : "A show";
   const slotLabel = slotSnapshot.exists ? slotSnapshot.get("label") : booking.slotId;
-  const bookedTotal = slotSnapshot.exists
-    ? slotSnapshot.get("totalBooked")
-    : (booking.seats || []).length;
+  // The requirement asks for the total booked seats for the whole show,
+  // not only the current time slot. Count confirmed bookings across slots.
+  const showBookings = await db.collection("bookings")
+    .where("showId", "==", booking.showId)
+    .where("status", "==", "confirmed")
+    .get();
+  const bookedTotal = showBookings.docs.reduce((total, doc) => {
+    const count = doc.get("seatCount");
+    return total + (Number.isInteger(count) && count > 0
+      ? count
+      : (Array.isArray(doc.get("seats")) ? doc.get("seats").length : 0));
+  }, 0);
   const summary = buildVendorBookingNotification({
     showTitle,
     slotLabel,
     seats: booking.seats || [],
     totalBooked: bookedTotal,
-    totalSeats: slotSnapshot.exists ? slotSnapshot.get("totalSeats") : 47,
+    totalSeats: (showSnapshot.exists ? showSnapshot.get("slotCount") : 1) * 47,
   });
   await notifyVendor({
     notificationId: safeId(`booking_${event.params.bookingId}`),
