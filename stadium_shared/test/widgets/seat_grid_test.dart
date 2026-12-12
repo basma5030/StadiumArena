@@ -42,6 +42,24 @@ void main() {
     expect(seatColor(tester, 10), SeatGrid.availableColor);
   });
 
+  testWidgets('fits the 47-seat grid in a narrow 328dp content area', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(328, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpGrid(tester, const SeatGrid(bookedSeats: []));
+
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.byKey(const ValueKey('seat-47')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final chair = tester.widget<Icon>(find.byIcon(Icons.event_seat).first);
+    expect(chair.size, 32);
+  });
+
   testWidgets('booked seats cannot be tapped', (tester) async {
     final tapped = <int>[];
     await pumpGrid(
