@@ -1,0 +1,61 @@
+# Standalone FCM notification backend
+
+This Node.js worker sends Vendor booking notifications without deploying
+Firebase Cloud Functions. It uses Firebase Admin on a trusted server;
+Firebase Admin performs the Service Account + OAuth 2.0 exchange and refreshes
+access tokens automatically.
+
+## Security
+
+- Never put the service-account JSON, private key, or OAuth access token in
+  either Flutter app, Git, or a public build artifact.
+- Configure `FIREBASE_SERVICE_ACCOUNT_JSON` only as a private environment
+  secret on the backend host.
+- Use a dedicated service account with the minimum required IAM permissions:
+  Firestore read access and Firebase Cloud Messaging send permission.
+- The Vendor topic `vendor_all_devices` is a broadcast channel, not proof of
+  Vendor identity or an authorization boundary.
+
+## Environment
+
+- `FIREBASE_SERVICE_ACCOUNT_JSON` (required): complete service-account JSON.
+- `PORT` (optional, default 8080): health-check server port.
+- `POLL_INTERVAL_MS` (optional, default 30000; minimum 10000): polling interval.
+- `VENDOR_FCM_TOPIC` (optional, default vendor_all_devices): FCM topic.
+
+## Run locally
+
+Keep the service-account JSON outside the repository. In PowerShell:
+
+```powershell
+$env:FIREBASE_SERVICE_ACCOUNT_JSON = Get-Content "C:\secure\stadium-service-account.json" -Raw
+npm install
+npm start
+```
+
+The process exposes only `GET /health`; it does not expose a public send
+endpoint. Booking delivery is driven by Firestore records.
+
+## Deploy without Firebase Blaze
+
+Deploy this directory as a Node web service on an external host (for example,
+Render). Set the JSON value in the host's private environment settings. Do
+not commit or upload the key file. This uses no Cloud Functions deployment
+and therefore does not require enabling Blaze for Cloud Functions.
+
+A sleeping/free host cannot guarantee immediate delivery: notifications are
+sent when the worker is awake and polling. An always-on host is required for
+near-real-time delivery. FCM delivery also depends on device connectivity and
+notification permissions.
+
+## Delivery behavior
+
+- Scans confirmed bookings and sends one topic message per booking.
+- Counts confirmed seats across every slot in the show.
+- Calculates capacity as the actual number of slot documents multiplied by 47.
+- Uses a Firestore transaction and a short processing lease to prevent normal
+  concurrent duplicate sends and to retry failed sends on a later poll.
+- The Vendor Flutter app keeps its existing local notification inbox.
+
+As with any external push service, a process crash after FCM accepts a message
+but before the sent marker is committed can cause a rare duplicate on retry.
