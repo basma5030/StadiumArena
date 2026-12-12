@@ -1,3 +1,5 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
+
 import '../../Repos/notification_repository.dart';
 
 enum NotificationStatus { initial, loading, success, failure }
@@ -6,11 +8,14 @@ class NotificationState {
   const NotificationState({
     this.status = NotificationStatus.initial,
     this.notifications = const [],
+    this.messages = const [],
     this.errorMessage,
   });
 
   final NotificationStatus status;
   final List<CustomerNotification> notifications;
+  /// FCM messages received while the Customer app is in the foreground.
+  final List<RemoteMessage> messages;
   final String? errorMessage;
 
   int get unreadCount => notifications.where((item) => !item.isRead).length;
@@ -18,12 +23,14 @@ class NotificationState {
   NotificationState copyWith({
     NotificationStatus? status,
     List<CustomerNotification>? notifications,
+    List<RemoteMessage>? messages,
     String? errorMessage,
     bool clearError = false,
   }) {
     return NotificationState(
       status: status ?? this.status,
       notifications: notifications ?? this.notifications,
+      messages: messages ?? this.messages,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     );
   }
