@@ -545,6 +545,23 @@ test("39 - A booked slot cannot be deleted", async () => {
   await assertFails(batch.commit());
 });
 
+test("40A - A show cannot be deleted while child slots remain", async () => {
+  await seedShow("v-show-only-delete", { "slot-1": {} });
+  await assertFails(deleteDoc(doc(vendorDb(), "shows/v-show-only-delete")));
+});
+
+test("40B - A show and all empty slots can be hard-delete atomically", async () => {
+  await seedShow("v-show-full-delete", {
+    "slot-1": {}, "slot-2": { startAt: at(14) },
+  });
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, "shows/v-show-full-delete/slots/slot-1"));
+  batch.delete(doc(db, "shows/v-show-full-delete/slots/slot-2"));
+  batch.delete(doc(db, "shows/v-show-full-delete"));
+  await assertSucceeds(batch.commit());
+});
+
 test("40 - An empty slot can be deleted with slotCount decrement", async () => {
   await seedShow("v-del-empty", { "slot-1": {} });
   const db = vendorDb();
