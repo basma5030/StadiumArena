@@ -134,7 +134,6 @@ Route<dynamic>? onGenerateCustomerRoute(RouteSettings settings) {
         builder: (_) => CustomerNotificationsScreen(
           userId: args.userId,
           onOpen: args.onOpen,
-          firestore: args.firestore,
         ),
       );
     case CustomerRoutes.notificationDetails:
