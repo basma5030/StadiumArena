@@ -123,7 +123,7 @@ class _SeatTile extends StatelessWidget {
               children: [
                 Icon(
                   Icons.event_seat,
-                  size: 38,
+                  size: 32,
                   color: chairColor,
                 ),
                 Positioned(
