@@ -1,4 +1,5 @@
 const http = require("node:http");
+const crypto = require("node:crypto");
 const { initializeApp, cert } = require("firebase-admin/app");
 const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
@@ -137,6 +138,144 @@ async function deliverBooking(document) {
       updatedAt: Timestamp.now(),
     }, { merge: true });
     console.error("Vendor FCM delivery failed for booking " + document.id, error);
+  }
+}
+
+
+function stableHash(value) {
+  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
+}
+
+async function notifyConfirmedCustomers({ eventId, showId, slotId = "", showTitle, title, body, type }) {
+  let bookingsQuery = db.collection("bookings")
+    .where("showId", "==", showId)
+    .where("status", "==", "confirmed");
+  if (slotId) bookingsQuery = bookingsQuery.where("slotId", "==", slotId);
+  const bookings = await bookingsQuery.get();
+  const userIds = [...new Set(bookings.docs
+    .map((document) => document.get("userId"))
+    .filter((uid) => typeof uid === "string" && uid.length > 0))];
+
+  await Promise.all(userIds.map(async (uid) => {
+    const userRef = db.collection("users").doc(uid);
+    const inboxRef = userRef.collection("notifications").doc(eventId);
+    const inboxSnapshot = await inboxRef.get();
+    if (!inboxSnapshot.exists) {
+      await inboxRef.create({
+        title, body, type, showId, showTitle, slotId,
+        route: type === "show_deleted" || type === "show_cancelled"
+          ? "notification_details" : "show_details",
+        createdAt: Timestamp.now(), isRead: false, deliveryStatus: "pending",
+      });
+    }
+
+    const devices = await userRef.collection("devices").get();
+    let sentCount = 0;
+    for (const device of devices.docs) {
+      const token = device.get("token");
+      if (typeof token !== "string" || token.length < 20) continue;
+      const deliveryRef = inboxRef.collection("_deliveries").doc(stableHash(device.id));
+      const deliverySnapshot = await deliveryRef.get();
+      if (deliverySnapshot.exists &&
+          ["sent", "invalid"].includes(deliverySnapshot.get("status"))) continue;
+      try {
+        await messaging.send({
+          token,
+          notification: { title, body },
+          data: {
+            type, route: type === "show_deleted" || type === "show_cancelled"
+              ? "notification_details" : "show_details",
+            notificationId: eventId, showId, slotId, title, body, showTitle,
+          },
+          android: { priority: "high", notification: { channelId: "stadium_alerts", sound: "default" } },
+          apns: { payload: { aps: { sound: "default" } } },
+        });
+        await deliveryRef.set({ status: "sent", sentAt: Timestamp.now() }, { merge: true });
+        sentCount++;
+      } catch (error) {
+        if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(error.code)) {
+          await Promise.all([
+            device.ref.delete(),
+            deliveryRef.set({ status: "invalid", updatedAt: Timestamp.now() }, { merge: true }),
+          ]);
+        } else {
+          console.error("Customer notification delivery failed", { uid, deviceId: device.id, error });
+          throw error;
+        }
+      }
+    }
+    await inboxRef.set({
+      deliveryStatus: devices.empty ? "no_devices" : (sentCount > 0 ? "sent" : "pending"),
+      ...(sentCount > 0 ? { pushSentAt: Timestamp.now() } : {}),
+      updatedAt: Timestamp.now(),
+    }, { merge: true });
+  }));
+}
+
+async function processTrackedChange({ stateId, currentValue, showId, slotId = "", showTitle, title, body, type }) {
+  const stateRef = db.collection("backendNotificationState").doc(stateId);
+  const nextHash = stableHash(currentValue);
+  const previous = await stateRef.get();
+  if (!previous.exists) {
+    await stateRef.create({ hash: nextHash, initializedAt: Timestamp.now() });
+    return;
+  }
+  if (previous.get("hash") === nextHash) return;
+
+  const eventId = safeId("change_" + stateId + "_" + nextHash);
+  await notifyConfirmedCustomers({ eventId, showId, slotId, showTitle, title, body, type });
+  await stateRef.set({ hash: nextHash, updatedAt: Timestamp.now() }, { merge: true });
+}
+
+async function pollShowAndSlotChanges() {
+  const shows = await db.collection("shows").get();
+  for (const showDoc of shows.docs) {
+    const show = showDoc.data();
+    const showId = showDoc.id;
+    const showTitle = String(show.title || "A show");
+    const showState = {
+      title: show.title || "",
+      description: show.description || "",
+      showDate: show.showDate || null,
+      imageBase64Hash: typeof show.imageBase64 === "string" ? stableHash(show.imageBase64) : "",
+      status: show.status || "",
+    };
+    await processTrackedChange({
+      stateId: "show_" + showId,
+      currentValue: showState,
+      showId,
+      showTitle,
+      title: showState.status === "cancelled" ? "Show cancelled" : "Show updated",
+      body: showState.status === "cancelled"
+        ? showTitle + " has been cancelled by the vendor."
+        : showTitle + " has new details. Open the app to review the changes.",
+      type: showState.status === "cancelled" ? "show_cancelled" : "show_updated",
+    });
+
+    const slots = await showDoc.ref.collection("slots").get();
+    for (const slotDoc of slots.docs) {
+      const slot = slotDoc.data();
+      const slotId = slotDoc.id;
+      const slotLabel = String(slot.label || slotId);
+      const slotState = {
+        label: slot.label || "",
+        startAt: slot.startAt || null,
+        status: slot.status || "",
+      };
+      if (show.status === "cancelled") continue;
+      await processTrackedChange({
+        stateId: "slot_" + showId + "_" + slotId,
+        currentValue: slotState,
+        showId,
+        slotId,
+        showTitle,
+        title: slotState.status === "cancelled" ? "Time slot cancelled" : "Time slot updated",
+        body: slotState.status === "cancelled"
+          ? showTitle + " · " + slotLabel + " has been cancelled."
+          : showTitle + " · " + slotLabel + " has changed. Open the app for details.",
+        type: slotState.status === "cancelled" ? "show_cancelled" : "show_updated",
+      });
+    }
   }
 }
 
