@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../Cubits/notification/notification_cubit.dart';
 import '../Cubits/notification/notification_state.dart';
-import '../notifications/vendor_notification_service.dart';
 import '../routes/app_routes.dart';
 
 class VendorNotificationsScreen extends StatefulWidget {
