@@ -20,11 +20,27 @@ function serviceAccountFromEnvironment() {
   return credentials;
 }
 
-// Firebase Admin exchanges the service-account assertion for OAuth 2.0
-// access tokens and refreshes them. Private keys never enter either Flutter app.
-const app = initializeApp({ credential: cert(serviceAccountFromEnvironment()) });
+// Dry-run mode is deliberately restricted to the Firestore Emulator.
+// It records outbound FCM payloads in the emulator instead of contacting FCM.
+const FCM_DRY_RUN = process.env.FCM_DRY_RUN === "true";
+if (FCM_DRY_RUN && !process.env.FIRESTORE_EMULATOR_HOST) {
+  throw new Error("FCM_DRY_RUN=true requires FIRESTORE_EMULATOR_HOST; refusing real Firebase access.");
+}
+const app = FCM_DRY_RUN
+  ? initializeApp({ projectId: process.env.GCLOUD_PROJECT || "demo-stadium-arena" }, "stadium-arena-backend-test")
+  : initializeApp({ credential: cert(serviceAccountFromEnvironment()) });
 const db = getFirestore(app);
-const messaging = getMessaging(app);
+const messaging = FCM_DRY_RUN
+  ? {
+      async send(message) {
+        const ref = await db.collection("testFcmMessages").add({
+          message,
+          recordedAt: Timestamp.now(),
+        });
+        return "dry-run:" + ref.id;
+      },
+    }
+  : getMessaging(app);
 
 let polling = false;
 let shuttingDown = false;
@@ -402,15 +418,25 @@ const server = http.createServer((request, response) => {
   response.end(JSON.stringify({ error: "not_found" }));
 });
 
-server.listen(PORT, () => {
-  console.log("Stadium Arena notification backend listening on " + PORT);
-  void pollBookings();
-  setInterval(() => void pollBookings(), POLL_INTERVAL_MS);
-});
+let pollTimer = null;
+function start() {
+  server.listen(PORT, () => {
+    console.log("Stadium Arena notification backend listening on " + PORT);
+    void pollBookings();
+    pollTimer = setInterval(() => void pollBookings(), POLL_INTERVAL_MS);
+  });
+}
 
 function shutdown() {
   shuttingDown = true;
+  if (pollTimer) clearInterval(pollTimer);
   server.close(() => process.exit(0));
 }
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+
+if (require.main === module) {
+  start();
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+
+module.exports = { db, pollBookings, pollShowAndSlotChanges, notifyConfirmedCustomers, start };
