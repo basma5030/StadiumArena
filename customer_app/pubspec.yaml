@@ -40,11 +40,11 @@ dependencies:
   cloud_firestore: ^7.2.0
   firebase_messaging: 17.1.0
   flutter_local_notifications: ^19.0.0
+  flutter_bloc: ^9.1.1
   stadium_shared:
     path: ../stadium_shared
   # Provider owns app data; Cubit handles the booking confirmation flow.
   provider: ^6.1.2
-  flutter_bloc: ^9.1.1
 
 dev_dependencies:
   flutter_test:
