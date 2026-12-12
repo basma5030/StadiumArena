@@ -14,11 +14,11 @@ import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
 import 'routes/app_routes.dart';
 
-/// Server-triggered FCM is disabled on the current Spark project because
-/// Cloud Functions have not been deployed. Local booking alerts remain active.
+/// Enable FCM topic subscription and message listeners. Server-side delivery
+/// is provided by the separately hosted OAuth notification worker.
 const bool _enableFcmPush = bool.fromEnvironment(
   'ENABLE_FCM_PUSH',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 Future<void> main() async {
@@ -28,12 +28,12 @@ Future<void> main() async {
   // Emulator settings: see config.dart.
   configureFirestore();
 
-  // Spark-compatible fallback: monitor bookings locally while Android allows
-  // the foreground service to run. Set this false when trusted Cloud
-  // Functions are deployed to avoid duplicate local + FCM booking alerts.
+  // The external OAuth backend is the primary booking sender. Keep this local
+  // watcher opt-in only to avoid duplicate alerts. The Local Inbox remains
+  // enabled for notifications received from FCM.
   const enableLocalBookingWatcher = bool.fromEnvironment(
     'ENABLE_LOCAL_BOOKING_WATCHER',
-    defaultValue: true,
+    defaultValue: false,
   );
   if (enableLocalBookingWatcher) {
     try {

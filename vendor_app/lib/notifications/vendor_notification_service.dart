@@ -7,9 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Persists booking alerts on this Vendor installation only. No vendor account
-/// or device identity is required; each installation subscribes to the FCM
-/// topic and maintains its own inbox.
+/// Persists booking alerts on the single trusted Vendor installation. No
+/// Vendor account or login is required; the backend targets this phone directly
+/// using its provisioned FCM registration token.
 class VendorNotificationService extends ChangeNotifier {
   VendorNotificationService({
     FirebaseMessaging? messaging,
@@ -18,7 +18,6 @@ class VendorNotificationService extends ChangeNotifier {
        _localNotifications =
            localNotifications ?? FlutterLocalNotificationsPlugin();
 
-  static const String topic = 'vendor_all_devices';
   static const String _storageKey = 'vendor_notifications_v1';
   static const String channelId = 'stadium_alerts';
   static const String channelName = 'Stadium Arena alerts';
@@ -30,6 +29,7 @@ class VendorNotificationService extends ChangeNotifier {
   final List<VendorNotification> _items = [];
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
+  StreamSubscription<String>? _tokenRefreshSubscription;
   ValueChanged<Map<String, dynamic>>? onNotificationTap;
   Map<String, dynamic>? _pendingLocalTap;
   bool _initialized = false;
@@ -114,7 +114,14 @@ class VendorNotificationService extends ChangeNotifier {
     await _load();
     notifyListeners();
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
-    await _messaging.subscribeToTopic(topic);
+    final registrationToken = await _messaging.getToken();
+    if (registrationToken != null && registrationToken.isNotEmpty) {
+      debugPrint('VENDOR_FCM_TOKEN=$registrationToken');
+    }
+    _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen((token) {
+      // Update the backend host secret whenever Firebase rotates this token.
+      debugPrint('VENDOR_FCM_TOKEN=$token');
+    });
 
     await _localNotifications.initialize(
       const InitializationSettings(
@@ -286,6 +293,7 @@ class VendorNotificationService extends ChangeNotifier {
   void dispose() {
     _foregroundSubscription?.cancel();
     _openedSubscription?.cancel();
+    _tokenRefreshSubscription?.cancel();
     super.dispose();
   }
 }

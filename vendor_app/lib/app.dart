@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import 'notifications/vendor_notification_service.dart';
+import 'Repos/notification_repository.dart';
+import 'Cubits/notification/notification_cubit.dart';
 import 'routes/app_routes.dart';
 import 'screens/camera_capture_screen.dart';
 import 'screens/show_details_screen.dart';
@@ -73,6 +76,7 @@ class VendorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final notificationRepository = NotificationRepository(notificationService);
     return MultiProvider(
       providers: [
         Provider<ShowService>.value(value: showService),
@@ -84,7 +88,17 @@ class VendorApp extends StatelessWidget {
           create: (_) => ShowsController(showService),
         ),
       ],
-      child: MaterialApp(
+      child: MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<NotificationRepository>.value(value: notificationRepository),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<NotificationCubit>(
+              create: (_) => NotificationCubit(notificationRepository)..loadNotifications(),
+            ),
+          ],
+          child: MaterialApp(
         navigatorKey: vendorNavigatorKey,
         debugShowCheckedModeBanner: false,
         title: 'Stadium Arena Vendor',
@@ -94,6 +108,8 @@ class VendorApp extends StatelessWidget {
         ),
         onGenerateRoute: _onGenerateVendorRoute,
         home: const ShowsListScreen(),
+          ),
+        ),
       ),
     );
   }

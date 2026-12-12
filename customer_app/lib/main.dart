@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'firebase_options.dart';
@@ -14,6 +15,8 @@ import 'screens/shows_list_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/sign_up_screen.dart';
 import 'services/customer_notification_service.dart';
+import 'Repos/notification_repository.dart';
+import 'Cubits/notification/notification_cubit.dart';
 import 'services/auth_service.dart';
 import 'services/mock_show_service.dart';
 
@@ -36,11 +39,11 @@ const String _firebaseEmulatorHost = String.fromEnvironment(
   defaultValue: '10.0.2.2',
 );
 
-/// Server-triggered push is intentionally off on the Spark project.
-/// Enable only after the trusted Cloud Functions have actually been deployed.
+/// Enable FCM client registration/listeners. Actual server-side delivery is
+/// handled by the separately hosted OAuth notification worker (not Functions).
 const bool _enableFcmPush = bool.fromEnvironment(
   'ENABLE_FCM_PUSH',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 final GlobalKey<NavigatorState> customerNavigatorKey =
@@ -131,7 +134,6 @@ Route<dynamic>? onGenerateCustomerRoute(RouteSettings settings) {
         builder: (_) => CustomerNotificationsScreen(
           userId: args.userId,
           onOpen: args.onOpen,
-          firestore: args.firestore,
         ),
       );
     case CustomerRoutes.notificationDetails:
@@ -177,7 +179,18 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    final repository = NotificationRepository();
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<NotificationRepository>.value(value: repository),
+      ],
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<NotificationCubit>(
+            create: (_) => NotificationCubit(repository),
+          ),
+        ],
+        child: MaterialApp(
       navigatorKey: customerNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Stadium Arena',
@@ -188,6 +201,8 @@ class MyApp extends StatelessWidget {
         showService: _useMockData ? MockShowService() : null,
         enableBooking: !_useMockData,
         notificationService: _enableFcmPush ? notificationService : null,
+      ),
+        ),
       ),
     );
   }

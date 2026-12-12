@@ -4,6 +4,7 @@ const {
   sendCustomerPushToDevices,
   sendVendorPush,
   buildCustomerRegistrationNotification,
+  buildVendorBookingNotification,
   shouldSuppressSlotNotification,
 } = require("../notification_delivery");
 
@@ -210,4 +211,32 @@ test("Customer registration creates a stable, privacy-preserving Vendor notifica
   assert.equal(first.title, "New customer registered");
   assert.equal(first.body, "A new customer has created a Stadium Arena account.");
   assert.equal("email" in first, false);
+});
+
+
+test("Vendor booking notification reports the session total booked seats", () => {
+  const notification = buildVendorBookingNotification({
+    showTitle: "Final Match",
+    slotLabel: "2:00 PM",
+    seats: [4, 5],
+    totalBooked: 12,
+    totalSeats: 47,
+  });
+
+  assert.deepEqual(notification, {
+    title: "New seat booking",
+    body: "Final Match · 2:00 PM: 2 new seats booked. Total booked: 12/47.",
+  });
+});
+
+test("Vendor booking notification handles a single added seat", () => {
+  const notification = buildVendorBookingNotification({
+    showTitle: "Final Match",
+    slotLabel: "10:00 AM",
+    seats: [9],
+    totalBooked: 1,
+  });
+
+  assert.equal(notification.body,
+    "Final Match · 10:00 AM: 1 new seat booked. Total booked: 1/47.");
 });

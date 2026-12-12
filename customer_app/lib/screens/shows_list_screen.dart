@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
 import '../routes/app_routes.dart';
+import '../Cubits/notification/notification_cubit.dart';
 import '../services/auth_service.dart';
 import '../services/customer_notification_service.dart';
 import '../widgets/show_image.dart';
@@ -47,8 +49,15 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     _service = widget.showService ?? ShowService();
     _showsStream = _service.watchActiveShows();
     _currentUser = widget.authService?.currentUser;
+    if (_currentUser != null) {
+      context.read<NotificationCubit>().watchNotifications(_currentUser!.uid);
+    }
     _authSubscription = widget.authService?.authStateChanges.listen((user) {
-      if (mounted) setState(() => _currentUser = user);
+      if (!mounted) return;
+      setState(() => _currentUser = user);
+      if (user != null) {
+        context.read<NotificationCubit>().watchNotifications(user.uid);
+      }
     });
   }
 
@@ -128,7 +137,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: notifications.where('isRead', isEqualTo: false).snapshots(),
       builder: (context, snapshot) {
-        final count = snapshot.data?.docs.length ?? 0;
+        final count = context.select<NotificationCubit, int>((cubit) => cubit.state.unreadCount);
         return IconButton(
           tooltip: 'Notifications',
           onPressed: () => Navigator.of(context).pushNamed<void>(

@@ -126,6 +126,25 @@ function buildCustomerRegistrationNotification(uid) {
   };
 }
 
+function buildVendorBookingNotification({
+  showTitle,
+  slotLabel,
+  seats,
+  totalBooked,
+  totalSeats = 47,
+}) {
+  const addedCount = Array.isArray(seats) ? seats.length : 0;
+  const bookedCount = Number.isInteger(totalBooked) && totalBooked >= 0
+    ? totalBooked
+    : addedCount;
+  const addedLabel = addedCount === 1 ? "seat" : "seats";
+
+  return {
+    title: "New seat booking",
+    body: `${showTitle || "A show"} · ${slotLabel || "Session"}: ${addedCount} new ${addedLabel} booked. Total booked: ${bookedCount}/${totalSeats}.`,
+  };
+}
+
 function shouldSuppressSlotNotification(showSnapshot) {
   return showSnapshot.exists && showSnapshot.get("status") === "cancelled";
 }
@@ -134,5 +153,6 @@ module.exports = {
   sendCustomerPushToDevices,
   sendVendorPush,
   buildCustomerRegistrationNotification,
+  buildVendorBookingNotification,
   shouldSuppressSlotNotification,
 };
