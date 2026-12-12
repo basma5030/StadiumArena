@@ -38,7 +38,7 @@
             android:name="id.flutter.flutter_background_service.BackgroundService"
             android:foregroundServiceType="specialUse"
             android:exported="false"
-            tools:replace="android:foregroundServiceType">
+            tools:replace="android:foregroundServiceType,android:exported">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Continuously monitor booking changes for the single vendor device when the vendor explicitly enables the local watcher." />
