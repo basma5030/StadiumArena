@@ -147,12 +147,14 @@ function stableHash(value) {
 }
 
 async function notifyConfirmedCustomers({ eventId, showId, slotId = "", showTitle, title, body, type }) {
-  let bookingsQuery = db.collection("bookings")
+  // Query only by showId to avoid requiring a composite Firestore index.
+  // Booking status and slot filtering are applied to the returned documents.
+  const bookings = await db.collection("bookings")
     .where("showId", "==", showId)
-    .where("status", "==", "confirmed");
-  if (slotId) bookingsQuery = bookingsQuery.where("slotId", "==", slotId);
-  const bookings = await bookingsQuery.get();
+    .get();
   const userIds = [...new Set(bookings.docs
+    .filter((document) => document.get("status") === "confirmed")
+    .filter((document) => !slotId || document.get("slotId") === slotId)
     .map((document) => document.get("userId"))
     .filter((uid) => typeof uid === "string" && uid.length > 0))];
 
@@ -212,23 +214,59 @@ async function notifyConfirmedCustomers({ eventId, showId, slotId = "", showTitl
   }));
 }
 
-async function processTrackedChange({ stateId, currentValue, showId, slotId = "", showTitle, title, body, type }) {
+async function processTrackedChange({ stateId, kind, currentValue, showId, slotId = "", showTitle, title, body, type }) {
   const stateRef = db.collection("backendNotificationState").doc(stateId);
   const nextHash = stableHash(currentValue);
   const previous = await stateRef.get();
   if (!previous.exists) {
-    await stateRef.create({ hash: nextHash, initializedAt: Timestamp.now() });
+    await stateRef.create({
+      hash: nextHash,
+      kind,
+      showId,
+      showTitle,
+      initializedAt: Timestamp.now(),
+    });
     return;
   }
-  if (previous.get("hash") === nextHash) return;
+  if (previous.get("hash") === nextHash) {
+    // Backfill metadata for state documents created by earlier worker builds.
+    await stateRef.set({ kind, showId, showTitle }, { merge: true });
+    return;
+  }
 
   const eventId = safeId("change_" + stateId + "_" + nextHash);
-  await notifyConfirmedCustomers({ eventId, showId, slotId, showTitle, title, body, type });
-  await stateRef.set({ hash: nextHash, updatedAt: Timestamp.now() }, { merge: true });
+  const eventRef = db.collection("backendNotificationEvents").doc(eventId);
+  if (!await claimNotification(eventRef)) return;
+
+  try {
+    await notifyConfirmedCustomers({ eventId, showId, slotId, showTitle, title, body, type });
+    await eventRef.set({
+      status: "sent",
+      sentAt: Timestamp.now(),
+      lockedAt: null,
+      lastError: null,
+    }, { merge: true });
+    await stateRef.set({
+      hash: nextHash,
+      kind,
+      showId,
+      showTitle,
+      updatedAt: Timestamp.now(),
+    }, { merge: true });
+  } catch (error) {
+    await eventRef.set({
+      status: "pending",
+      lockedAt: null,
+      lastError: String(error && error.message ? error.message : error).slice(0, 500),
+      updatedAt: Timestamp.now(),
+    }, { merge: true });
+    throw error;
+  }
 }
 
 async function pollShowAndSlotChanges() {
   const shows = await db.collection("shows").get();
+  const liveShowIds = new Set(shows.docs.map((document) => document.id));
   for (const showDoc of shows.docs) {
     const show = showDoc.data();
     const showId = showDoc.id;
@@ -242,6 +280,7 @@ async function pollShowAndSlotChanges() {
     };
     await processTrackedChange({
       stateId: "show_" + showId,
+      kind: "show",
       currentValue: showState,
       showId,
       showTitle,
@@ -265,6 +304,7 @@ async function pollShowAndSlotChanges() {
       if (show.status === "cancelled") continue;
       await processTrackedChange({
         stateId: "slot_" + showId + "_" + slotId,
+        kind: "slot",
         currentValue: slotState,
         showId,
         slotId,
@@ -275,6 +315,40 @@ async function pollShowAndSlotChanges() {
           : showTitle + " · " + slotLabel + " has changed. Open the app for details.",
         type: slotState.status === "cancelled" ? "show_cancelled" : "show_updated",
       });
+    }
+  }
+
+  // Hard-deleted shows disappear from /shows, so compare them with persisted
+  // show-state records and notify confirmed customers exactly once.
+  const trackedStates = await db.collection("backendNotificationState").get();
+  for (const stateDoc of trackedStates.docs) {
+    const state = stateDoc.data();
+    const showId = state.showId || (stateDoc.id.startsWith("show_")
+      ? stateDoc.id.slice("show_".length) : "");
+    if (!showId || state.kind === "slot" || liveShowIds.has(showId) || state.deleted === true) continue;
+
+    const eventId = safeId("show_deleted_" + showId);
+    const eventRef = db.collection("backendNotificationEvents").doc(eventId);
+    if (!await claimNotification(eventRef)) continue;
+    try {
+      await notifyConfirmedCustomers({
+        eventId,
+        showId,
+        showTitle: state.showTitle || "A show",
+        title: "Show deleted",
+        body: (state.showTitle || "A show") + " has been removed by the vendor.",
+        type: "show_deleted",
+      });
+      await eventRef.set({ status: "sent", sentAt: Timestamp.now(), lockedAt: null }, { merge: true });
+      await stateDoc.ref.set({ deleted: true, deletedAt: Timestamp.now() }, { merge: true });
+    } catch (error) {
+      await eventRef.set({
+        status: "pending",
+        lockedAt: null,
+        lastError: String(error && error.message ? error.message : error).slice(0, 500),
+        updatedAt: Timestamp.now(),
+      }, { merge: true });
+      throw error;
     }
   }
 }
