@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 process.env.FIRESTORE_EMULATOR_HOST ||= "127.0.0.1:8085";
 process.env.GCLOUD_PROJECT = "demo-stadium-arena";
 process.env.FCM_DRY_RUN = "true";
+process.env.VENDOR_FCM_TOKEN = "trusted-vendor-device-token-for-emulator";
 
 const { db, pollBookings, pollShowAndSlotChanges } = require("./server");
 
@@ -24,7 +25,7 @@ after(async () => {
   await clearDatabase();
 });
 
-test("confirmed booking sends one vendor topic notification with seat totals", async () => {
+test("confirmed booking sends one direct notification to the provisioned Vendor phone", async () => {
   await db.collection("shows").doc("show-1").set({ title: "Final Match" });
   await db.collection("shows").doc("show-1").collection("slots").doc("slot-1")
     .set({ label: "6 PM" });
@@ -41,8 +42,9 @@ test("confirmed booking sends one vendor topic notification with seat totals", a
   await pollBookings();
 
   const messages = await recordedMessages();
-  const vendorMessages = messages.filter((message) => message.topic === "vendor_all_devices");
+  const vendorMessages = messages.filter((message) => message.token === process.env.VENDOR_FCM_TOKEN);
   assert.equal(vendorMessages.length, 1);
+  assert.equal(vendorMessages[0].topic, undefined);
   assert.equal(vendorMessages[0].data.type, "booking_created");
   assert.match(vendorMessages[0].data.body, /3 new seats booked/);
   assert.match(vendorMessages[0].data.body, /3\/47/);
@@ -101,4 +103,47 @@ test("cancelled slot notifies only customers with a confirmed booking in that sl
   assert.equal(userAInbox.size, 1);
   assert.equal(userBInbox.size, 0);
   assert.equal(userAInbox.docs[0].get("type"), "show_cancelled");
+});
+
+test("repeated show and slot transitions each create a fresh notification exactly once", async () => {
+  await db.collection("shows").doc("show-cycle").set({ title: "Cycle Match", description: "A" });
+  const slotRef = db.collection("shows").doc("show-cycle").collection("slots").doc("slot-cycle");
+  await slotRef.set({ label: "Morning", status: "active" });
+  await db.collection("bookings").doc("booking-cycle").set({
+    status: "confirmed", showId: "show-cycle", slotId: "slot-cycle",
+    seats: [12], userId: "customer-cycle",
+  });
+  await db.collection("users").doc("customer-cycle").collection("devices").doc("device-cycle")
+    .set({ token: "cycle-test-device-token-long-enough" });
+
+  await pollShowAndSlotChanges();
+
+  // Show A -> B -> A -> B: all three real transitions must be delivered.
+  await db.collection("shows").doc("show-cycle").update({ description: "B" });
+  await pollShowAndSlotChanges();
+  await db.collection("shows").doc("show-cycle").update({ description: "A" });
+  await pollShowAndSlotChanges();
+  await db.collection("shows").doc("show-cycle").update({ description: "B" });
+  await pollShowAndSlotChanges();
+
+  // Slot Morning -> Evening -> Morning -> Evening: same guarantee.
+  await slotRef.update({ label: "Evening" });
+  await pollShowAndSlotChanges();
+  await slotRef.update({ label: "Morning" });
+  await pollShowAndSlotChanges();
+  await slotRef.update({ label: "Evening" });
+  await pollShowAndSlotChanges();
+
+  await pollShowAndSlotChanges();
+  const inbox = await db.collection("users").doc("customer-cycle").collection("notifications").get();
+  const pushes = (await recordedMessages()).filter(
+    (message) => message.token === "cycle-test-device-token-long-enough",
+  );
+  const cycleEvents = (await db.collection("backendNotificationEvents").get()).docs.filter(
+    (document) => document.id.startsWith("change_show_show-cycle_") ||
+      document.id.startsWith("change_slot_show-cycle_slot-cycle_"),
+  );
+  assert.equal(inbox.size, 6);
+  assert.equal(pushes.length, 6);
+  assert.equal(cycleEvents.length, 6);
 });
