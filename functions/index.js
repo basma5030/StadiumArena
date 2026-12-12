@@ -139,10 +139,11 @@ async function notifyCustomersForShow({ eventId, title, body, type, showId, show
 exports.onBookingCreated = onDocumentCreated({ document: "bookings/{bookingId}", retry: true }, async (event) => {
   const booking = event.data?.data();
   if (!booking || booking.status !== "confirmed") return;
-  const [showSnapshot, slotSnapshot] = await Promise.all([
-    db.collection("shows").doc(booking.showId).get(),
-    db.collection("shows").doc(booking.showId)
-      .collection("slots").doc(booking.slotId).get(),
+  const showRef = db.collection("shows").doc(booking.showId);
+  const [showSnapshot, slotSnapshot, slotsSnapshot] = await Promise.all([
+    showRef.get(),
+    showRef.collection("slots").doc(booking.slotId).get(),
+    showRef.collection("slots").get(),
   ]);
   const showTitle = showSnapshot.exists ? showSnapshot.get("title") : "A show";
   const slotLabel = slotSnapshot.exists ? slotSnapshot.get("label") : booking.slotId;
@@ -163,7 +164,7 @@ exports.onBookingCreated = onDocumentCreated({ document: "bookings/{bookingId}",
     slotLabel,
     seats: booking.seats || [],
     totalBooked: bookedTotal,
-    totalSeats: (showSnapshot.exists ? showSnapshot.get("slotCount") : 1) * 47,
+    totalSeats: slotsSnapshot.size * 47,
   });
   await notifyVendor({
     notificationId: safeId(`booking_${event.params.bookingId}`),
