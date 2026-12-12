@@ -179,9 +179,7 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final repository = NotificationRepository(
-      notificationService: notificationService,
-    );
+    final repository = NotificationRepository();
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<NotificationRepository>.value(value: repository),
