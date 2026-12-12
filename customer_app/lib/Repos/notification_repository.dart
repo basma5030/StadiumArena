@@ -1,7 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../services/customer_notification_service.dart';
-
 class CustomerNotification {
   const CustomerNotification({
     required this.id,
@@ -37,13 +35,9 @@ class CustomerNotification {
 
 /// Keeps Firestore notification access out of Widgets and Cubits.
 class NotificationRepository {
-  NotificationRepository({
-    required CustomerNotificationService notificationService,
-    FirebaseFirestore? firestore,
-  }) : _notificationService = notificationService,
-       _firestore = firestore ?? FirebaseFirestore.instance;
+  NotificationRepository({FirebaseFirestore? firestore})
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  final CustomerNotificationService _notificationService;
   final FirebaseFirestore _firestore;
 
   CollectionReference<Map<String, dynamic>> _inbox(String userId) =>
@@ -74,6 +68,4 @@ class NotificationRepository {
     }
     await batch.commit();
   }
-
-  CustomerNotificationService get notificationService => _notificationService;
 }
