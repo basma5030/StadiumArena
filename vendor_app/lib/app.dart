@@ -77,9 +77,8 @@ class VendorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final notificationRepository = NotificationRepository(notificationService);
-    return MultiRepositoryProvider(
+    return MultiProvider(
       providers: [
-        RepositoryProvider<NotificationRepository>.value(value: notificationRepository),
         Provider<ShowService>.value(value: showService),
         ChangeNotifierProvider<VendorNotificationService>.value(
           value: notificationService,
@@ -89,13 +88,17 @@ class VendorApp extends StatelessWidget {
           create: (_) => ShowsController(showService),
         ),
       ],
-      child: MultiBlocProvider(
+      child: MultiRepositoryProvider(
         providers: [
-          BlocProvider<NotificationCubit>(
-            create: (_) => NotificationCubit(notificationRepository)..loadNotifications(),
-          ),
+          RepositoryProvider<NotificationRepository>.value(value: notificationRepository),
         ],
-        child: MaterialApp(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<NotificationCubit>(
+              create: (_) => NotificationCubit(notificationRepository)..loadNotifications(),
+            ),
+          ],
+          child: MaterialApp(
         navigatorKey: vendorNavigatorKey,
         debugShowCheckedModeBanner: false,
         title: 'Stadium Arena Vendor',
@@ -105,6 +108,7 @@ class VendorApp extends StatelessWidget {
         ),
         onGenerateRoute: _onGenerateVendorRoute,
         home: const ShowsListScreen(),
+          ),
         ),
       ),
     );
