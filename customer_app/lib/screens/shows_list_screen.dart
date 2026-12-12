@@ -49,8 +49,15 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     _service = widget.showService ?? ShowService();
     _showsStream = _service.watchActiveShows();
     _currentUser = widget.authService?.currentUser;
+    if (_currentUser != null) {
+      context.read<NotificationCubit>().watchNotifications(_currentUser!.uid);
+    }
     _authSubscription = widget.authService?.authStateChanges.listen((user) {
-      if (mounted) setState(() => _currentUser = user);
+      if (!mounted) return;
+      setState(() => _currentUser = user);
+      if (user != null) {
+        context.read<NotificationCubit>().watchNotifications(user.uid);
+      }
     });
   }
 
