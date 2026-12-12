@@ -13,15 +13,15 @@ access tokens automatically.
   secret on the backend host.
 - Use a dedicated service account with the minimum required IAM permissions:
   Firestore read access and Firebase Cloud Messaging send permission.
-- The Vendor topic `vendor_all_devices` is a broadcast channel, not proof of
-  Vendor identity or an authorization boundary.
+- Vendor booking alerts are sent directly to the single provisioned Vendor phone using its FCM registration token. FCM topics are not used for private booking data.
+- Keep the Vendor phone token only in the backend host secret `VENDOR_FCM_TOKEN`; never put it in Git or either Flutter app as a constant.
 
 ## Environment
 
 - `FIREBASE_SERVICE_ACCOUNT_JSON` (required): complete service-account JSON.
 - `PORT` (optional, default 8080): health-check server port.
 - `POLL_INTERVAL_MS` (optional, default 30000; minimum 10000): polling interval.
-- `VENDOR_FCM_TOPIC` (optional, default vendor_all_devices): FCM topic.
+- `VENDOR_FCM_TOKEN` (required for Vendor booking pushes): current FCM registration token copied from the trusted Vendor phone. Update this host secret if Firebase rotates the token.
 
 ## Run locally
 
@@ -34,7 +34,10 @@ npm start
 ```
 
 The process exposes only `GET /health`; it does not expose a public send
-endpoint. Booking delivery is driven by Firestore records.
+endpoint. Booking delivery is driven by Firestore records. The Vendor app prints
+its current FCM registration token during initialization and whenever it rotates;
+copy it from the trusted device logs into the private `VENDOR_FCM_TOKEN` host
+secret. Treat the token as confidential and never paste it into source control.
 
 ## Deploy without Firebase Blaze
 
@@ -50,7 +53,7 @@ notification permissions.
 
 ## Delivery behavior
 
-- Scans confirmed bookings and sends one topic message per booking.
+- Scans confirmed bookings and sends one direct FCM message to the configured Vendor phone token. If the token is not configured, Vendor push delivery is skipped and the local inbox remains available.
 - Counts confirmed seats across every slot in the show.
 - Calculates capacity as the actual number of slot documents multiplied by 47.
 - Polls show and slot documents and detects changes to the same fields previously covered by notification triggers (show title, description, date, image, status; slot label, start time, status).
@@ -59,6 +62,7 @@ notification permissions.
 - The first poll establishes a baseline for existing shows and slots; it does not send retroactive update alerts for changes made before the worker first observed them.
 
 Customer update detection is polling-based, so delivery latency is bounded by the poll interval plus host availability. This is not an event-driven trigger.
+- Reserves each Show/Slot transition in Firestore with a monotonically increasing per-record sequence and a stable pending event ID. Retries reuse that ID, while a repeated state cycle receives a new ID.
 - Uses a Firestore transaction and a short processing lease to prevent normal
   concurrent duplicate sends and to retry failed sends on a later poll.
 - The Vendor Flutter app keeps its existing local notification inbox. The local booking watcher is opt-in and disabled by default to avoid duplicating backend booking pushes.
