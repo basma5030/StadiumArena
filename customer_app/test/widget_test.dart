@@ -1,4 +1,5 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,8 @@ import 'package:customer_app/main.dart' show onGenerateCustomerRoute;
 import 'package:customer_app/screens/show_details_screen.dart';
 import 'package:customer_app/screens/shows_list_screen.dart';
 import 'package:customer_app/screens/customer_notifications_screen.dart';
+import 'package:customer_app/Cubits/notification/notification_cubit.dart';
+import 'package:customer_app/Repos/notification_repository.dart';
 
 Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
   final shows = firestore.collection(FirestoreCollections.shows);
@@ -286,11 +289,16 @@ void main() {
 
       Map<String, dynamic>? openedNotification;
       await tester.pumpWidget(
-        MaterialApp(
-          home: CustomerNotificationsScreen(
-            userId: 'customer-1',
-            firestore: firestore,
-            onOpen: (data) => openedNotification = data,
+        BlocProvider(
+          create: (_) => NotificationCubit(
+            NotificationRepository(firestore: firestore),
+            foregroundMessages: const Stream.empty(),
+          ),
+          child: MaterialApp(
+            home: CustomerNotificationsScreen(
+              userId: 'customer-1',
+              onOpen: (data) => openedNotification = data,
+            ),
           ),
         ),
       );
