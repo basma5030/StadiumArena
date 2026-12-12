@@ -23,7 +23,7 @@ import 'services/mock_show_service.dart';
 /// Mock data is opt-in for local UI previews. Normal app launches use Firestore.
 const bool _useMockData = bool.fromEnvironment(
   'USE_MOCK_DATA',
-  defaultValue: true,
+  defaultValue: false,
 );
 
 /// Firebase emulators are opt-in so normal builds continue using the project.
