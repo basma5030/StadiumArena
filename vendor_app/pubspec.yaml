@@ -43,6 +43,7 @@ dependencies:
   firebase_messaging: 17.1.0
   # State management (project decision: Provider).
   provider: ^6.1.2
+  flutter_bloc: ^9.1.1
   # Pick show image from Gallery / Camera.
   image_picker: ^1.1.2
   # Pure-Dart re-compression so the Base64 image stays under 700 KB.
