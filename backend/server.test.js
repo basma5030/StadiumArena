@@ -10,10 +10,7 @@ const { db, pollBookings, pollShowAndSlotChanges } = require("./server");
 async function clearDatabase() {
   const collections = await db.listCollections();
   for (const collection of collections) {
-    const documents = await collection.get();
-    const batch = db.batch();
-    documents.docs.forEach((document) => batch.delete(document.ref));
-    if (!documents.empty) await batch.commit();
+    await db.recursiveDelete(collection);
   }
 }
 
