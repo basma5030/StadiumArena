@@ -113,7 +113,15 @@ class BookingController extends ChangeNotifier {
   /// Books the selected seats. Returns the booking on success, `null` when
   /// the booking failed (the reason is in [takeNotice]).
   Future<BookingModel?> confirm() async {
-    if (!canConfirm) return null;
+    if (_submitting) return null;
+    if (!isBookable) {
+      _notice = 'This slot is no longer available for booking.';
+      return null;
+    }
+    if (_selected.isEmpty) {
+      _notice = 'Please select at least one available seat.';
+      return null;
+    }
 
     _submitting = true;
     _pendingBookingId ??= _service.newBookingId();
