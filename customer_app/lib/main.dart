@@ -20,7 +20,7 @@ import 'services/mock_show_service.dart';
 /// Mock data is opt-in for local UI previews. Normal app launches use Firestore.
 const bool _useMockData = bool.fromEnvironment(
   'USE_MOCK_DATA',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 /// Firebase emulators are opt-in so normal builds continue using the project.
@@ -36,8 +36,8 @@ const String _firebaseEmulatorHost = String.fromEnvironment(
   defaultValue: '10.0.2.2',
 );
 
-/// Server-triggered push is intentionally off on the Spark project.
-/// Enable only after the trusted Cloud Functions have actually been deployed.
+/// Enable FCM client registration/listeners. Actual server-side delivery is
+/// handled by the separately hosted OAuth notification worker (not Functions).
 const bool _enableFcmPush = bool.fromEnvironment(
   'ENABLE_FCM_PUSH',
   defaultValue: false,
