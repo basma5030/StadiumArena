@@ -14,11 +14,11 @@ import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
 import 'routes/app_routes.dart';
 
-/// Server-triggered FCM is disabled on the current Spark project because
-/// Cloud Functions have not been deployed. Local booking alerts remain active.
+/// Enable FCM topic subscription and message listeners. Server-side delivery
+/// is provided by the separately hosted OAuth notification worker.
 const bool _enableFcmPush = bool.fromEnvironment(
   'ENABLE_FCM_PUSH',
-  defaultValue: false,
+  defaultValue: true,
 );
 
 Future<void> main() async {
