@@ -7,8 +7,12 @@ import '../../Repos/notification_repository.dart';
 import 'notification_state.dart';
 
 class NotificationCubit extends Cubit<NotificationState> {
-  NotificationCubit(this._repository) : super(const NotificationState()) {
-    _messageSubscription = FirebaseMessaging.onMessage.listen(_onMessage);
+  NotificationCubit(
+    this._repository, {
+    Stream<RemoteMessage>? foregroundMessages,
+  }) : super(const NotificationState()) {
+    _messageSubscription =
+        (foregroundMessages ?? FirebaseMessaging.onMessage).listen(_onMessage);
   }
 
   final NotificationRepository _repository;
