@@ -185,9 +185,12 @@ class ShowService {
     final newDate = dateOnly(show.showDate);
     final showRef = _shows.doc(show.id);
 
-    // Queries are not allowed inside client transactions, so read the slot
-    // IDs first and re-read every slot inside the transaction.
-    final slotDocs = (await _slots(show.id).get()).docs;
+    // Slot IDs are a fixed, bounded set. Read all five document references
+    // inside the transaction so a slot created concurrently cannot be missed
+    // by a pre-transaction collection query.
+    final slotRefs = StadiumLimits.slotIds
+        .map((id) => _slots(show.id).doc(id))
+        .toList(growable: false);
 
     await _firestore.runTransaction((transaction) async {
       final existing = await transaction.get(showRef);
@@ -197,8 +200,12 @@ class ShowService {
       final slots = <SlotModel>[];
 
       if (dateChanged) {
-        for (final doc in slotDocs) {
-          final snapshot = await transaction.get(doc.reference);
+        final slotSnapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+        for (final ref in slotRefs) {
+          slotSnapshots.add(await transaction.get(ref));
+        }
+
+        for (final snapshot in slotSnapshots) {
           if (!snapshot.exists) continue;
           final slot = SlotModel.fromFirestore(snapshot);
           if (slot.hasBookings) {
