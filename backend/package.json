@@ -5,7 +5,8 @@
   "description": "Standalone OAuth 2.0 / Firebase Admin notification worker for Stadium Arena (no Cloud Functions required).",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"
