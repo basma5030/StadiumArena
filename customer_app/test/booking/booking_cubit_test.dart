@@ -15,7 +15,7 @@ void main() {
       'title': 'Match',
       'description': 'd',
       'imageBase64': '',
-      'showDate': DateTime(2026, 12, 12),
+      'showDate': DateTime.now().add(const Duration(days: 30)),
       'status': ShowStatus.active,
       'createdAt': DateTime(2026, 12, 1),
       'titleLowercase': 'match',

@@ -23,7 +23,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     firestore = FakeFirebaseFirestore();
     shows = ShowService(firestore: firestore);
-    bookings = BookingService(firestore: firestore);
+    // Keep watcher tests deterministic: the fixtures represent a future slot
+    // relative to this fixed test clock, regardless of the machine's date.
+    bookings = BookingService(
+      firestore: firestore,
+      clock: () => DateTime(2026, 12, 1),
+    );
     notifier = FakeNotifier();
     watcher = BookingWatcher(service: shows, notifier: notifier);
 
