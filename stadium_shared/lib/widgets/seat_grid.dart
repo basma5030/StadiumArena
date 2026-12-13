@@ -60,7 +60,7 @@ class SeatGrid extends StatelessWidget {
         return _SeatTile(
           number: seat,
           isBooked: isBooked,
-          isOwnBooked: ownBookedSeats.contains(seat),
+          isOwnBooked: isBooked && ownBookedSeats.contains(seat),
           isSelected: selectedSeats.contains(seat),
           onTap:
               readOnly || !enabled || isBooked || onSeatTap == null
