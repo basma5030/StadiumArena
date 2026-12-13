@@ -66,6 +66,13 @@ void main() {
           showDate: DateTime(2026, 12, 12),
           status: ShowStatus.active,
         ),
+        slots: [
+          SlotModel.newEmpty(
+            id: 'slot-1',
+            label: 'Evening',
+            startAt: DateTime(2026, 12, 12, 19),
+          ),
+        ],
       );
 
       await tester.pumpWidget(
