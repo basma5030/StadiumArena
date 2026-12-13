@@ -105,10 +105,14 @@ test("confirmed booking with no seats does not notify the Vendor", async () => {
     status: "confirmed", showId: "show-empty-booking", slotId: "slot-1",
     seats: [], seatCount: 0, userId: "customer-empty",
   });
+  const beforeMessages = (await recordedMessages()).length;
   await pollBookings();
-  const vendorMessages = (await recordedMessages()).filter(m => m.token === process.env.VENDOR_FCM_TOKEN);
-  assert.equal(vendorMessages.length, 0);
-  assert.equal((await db.collection("vendorNotificationEvents").get()).size, 0);
+  const afterMessages = (await recordedMessages()).length;
+  assert.equal(afterMessages, beforeMessages);
+  assert.equal(
+    (await db.collection("vendorNotificationEvents").doc("booking_booking-empty").get()).exists,
+    false,
+  );
 });
 
 test("cancelled slot notifies only customers with a confirmed booking in that slot", async () => {
