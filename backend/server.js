@@ -1,7 +1,7 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { initializeApp, cert } = require("firebase-admin/app");
-const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 
 const PORT = Number(process.env.PORT || 8080);
@@ -444,12 +444,21 @@ async function getVendorBookingBaseline() {
     // The first successful poll establishes a cutoff. Existing bookings,
     // including legacy documents without createdAt, must never trigger a
     // Vendor push merely because this worker was started for the first time.
-    const initializedAt = Timestamp.now();
     transaction.set(baselineRef, {
       kind: "vendor_booking_poll_baseline",
-      initializedAt,
-      updatedAt: initializedAt,
+      initializedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
+    return null;
+  }).then(async (baseline) => {
+    if (baseline) return baseline;
+    // Read the resolved server timestamp after commit; never compare a
+    // Firestore serverTimestamp booking against the worker host's local clock.
+    const snapshot = await baselineRef.get();
+    const initializedAt = snapshot.get("initializedAt");
+    if (!initializedAt || typeof initializedAt.toMillis !== "function") {
+      throw new Error("Could not establish the Vendor booking notification baseline.");
+    }
     return initializedAt;
   });
 }
