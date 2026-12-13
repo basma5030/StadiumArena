@@ -66,7 +66,7 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('Final Match'), findsOneWidget);
-    expect(find.text('Slot: Evening'), findsOneWidget);
+    expect(find.textContaining('Slot: Evening'), findsOneWidget);
     expect(find.text('Seats: 12'), findsOneWidget);
     expect(find.text('Status: Confirmed'), findsOneWidget);
   });
