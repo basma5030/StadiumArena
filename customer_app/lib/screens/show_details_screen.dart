@@ -101,6 +101,9 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
           if (show == null) {
             return const Center(child: Text('Show not found'));
           }
+          if (!ShowService.isShowCurrentOrUpcoming(show)) {
+            return const Center(child: Text('This show has ended.'));
+          }
 
           return SingleChildScrollView(
             child: Column(

@@ -322,4 +322,89 @@ void main() {
   );
 
 
+
+  testWidgets('hides shows whose calendar date has passed', (tester) async {
+    final pastDate = DateTime.now().subtract(const Duration(days: 1));
+    await firestore.collection('shows').doc('expired-show').set({
+      'title': 'Expired Show',
+      'description': 'This show has ended.',
+      'imageBase64': '',
+      'showDate': DateTime(pastDate.year, pastDate.month, pastDate.day),
+      'status': ShowStatus.active,
+      'titleLowercase': 'expired show',
+      'createdAt': DateTime.now(),
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: ShowsListScreen(showService: showService)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Expired Show'), findsNothing);
+    expect(find.text('No upcoming shows available'), findsOneWidget);
+  });
+
+  testWidgets('hides slots whose start time has passed', (tester) async {
+    final now = DateTime.now();
+    final showDate = DateTime(now.year, now.month, now.day);
+    await firestore.collection('shows').doc('today-show').set({
+      'title': 'Today Show',
+      'description': 'A show today.',
+      'imageBase64': '',
+      'showDate': showDate,
+      'status': ShowStatus.active,
+      'titleLowercase': 'today show',
+      'createdAt': now,
+    });
+    await firestore.doc('shows/today-show/slots/slot-1').set({
+      'label': 'Already started',
+      'startAt': now.subtract(const Duration(minutes: 1)),
+      'totalSeats': StadiumLimits.totalSeats,
+      'bookedSeats': <int>[],
+      'totalBooked': 0,
+      'status': SlotStatus.available,
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShowDetailsScreen(
+          showId: 'today-show',
+          showService: showService,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Today Show'), findsOneWidget);
+    expect(find.text('Already started'), findsNothing);
+    expect(find.text('No upcoming time slots available'), findsOneWidget);
+  });
+
+  testWidgets('does not show details for a show from a past date', (
+    tester,
+  ) async {
+    final pastDate = DateTime.now().subtract(const Duration(days: 1));
+    await firestore.collection('shows').doc('past-detail-show').set({
+      'title': 'Past Detail Show',
+      'description': 'This show has ended.',
+      'imageBase64': '',
+      'showDate': DateTime(pastDate.year, pastDate.month, pastDate.day),
+      'status': ShowStatus.active,
+      'titleLowercase': 'past detail show',
+      'createdAt': DateTime.now(),
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShowDetailsScreen(
+          showId: 'past-detail-show',
+          showService: showService,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('This show has ended.'), findsOneWidget);
+    expect(find.text('Available Time Slots'), findsNothing);
+  });
 }

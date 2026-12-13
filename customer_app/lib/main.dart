@@ -157,13 +157,22 @@ Future<void> _markCustomerNotificationRead(
   Map<String, dynamic> data,
 ) async {
   final notificationId = data['notificationId']?.toString() ?? '';
-  final userId = FirebaseAuth.instance.currentUser?.uid;
-  if (notificationId.isEmpty || userId == null) return;
+  if (notificationId.isEmpty) return;
 
   try {
+    // On a cold start, Firebase may still be restoring the signed-in user
+    // when the notification tap callback runs. Wait briefly for that state
+    // instead of silently leaving the inbox item unread.
+    final auth = FirebaseAuth.instance;
+    final user = auth.currentUser ??
+        await auth.authStateChanges().first.timeout(
+          const Duration(seconds: 5),
+        );
+    if (user == null) return;
+
     await FirebaseFirestore.instance
         .collection('users')
-        .doc(userId)
+        .doc(user.uid)
         .collection('notifications')
         .doc(notificationId)
         .update({'isRead': true});
