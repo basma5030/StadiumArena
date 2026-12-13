@@ -286,8 +286,12 @@ service cloud.firestore {
     match /shows/{showId} {
       // `resource == null` lets the vendor check that a new ID is free
       // (no data is exposed for a missing document).
-      allow get: if resource == null || resource.data.status == 'active';
-      allow list: if resource.data.status == 'active';
+      // Cancelled/completed shows remain readable so customers can see the
+      // details and status of bookings they already made. Customer discovery
+      // still queries only active shows.
+      allow get: if resource == null
+        || resource.data.status in ['active', 'cancelled', 'completed'];
+      allow list: if resource.data.status in ['active', 'cancelled', 'completed'];
 
       allow create: if request.auth == null
         && isValidShowData(request.resource.data)
@@ -314,7 +318,7 @@ service cloud.firestore {
       allow delete: if request.auth == null && allSlotsDeletedAfter(showId);
 
       match /slots/{slotId} {
-        allow read: if get(showPath(showId)).data.status == 'active';
+        allow read: if get(showPath(showId)).data.status in ['active', 'cancelled', 'completed'];
 
         allow create: if request.auth == null
           && isAllowedSlotId(slotId)
