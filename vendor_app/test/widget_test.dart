@@ -48,7 +48,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Cancelled Derby'), findsOneWidget);
-      await tester.tap(find.text('Closed'));
+      await tester.tap(find.text('Closed').first);
       await tester.pumpAndSettle();
       expect(find.text('Cancelled Derby'), findsOneWidget);
       expect(find.text('Closed'), findsWidgets);
