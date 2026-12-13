@@ -26,6 +26,34 @@ void main() {
       expect(find.text('Add show'), findsOneWidget);
     });
 
+    testWidgets('lists cancelled shows in the Closed filter', (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      await firestore.collection('shows').doc('cancelled-show').set({
+        'title': 'Cancelled Derby',
+        'description': 'Cancelled event',
+        'imageBase64': '',
+        'showDate': DateTime(2030, 12, 12),
+        'status': ShowStatus.cancelled,
+        'titleLowercase': 'cancelled derby',
+        'slotCount': 1,
+        'createdAt': DateTime(2026, 12, 3),
+      });
+
+      await tester.pumpWidget(
+        VendorApp(
+          showService: ShowService(firestore: firestore),
+          notificationService: VendorNotificationService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancelled Derby'), findsOneWidget);
+      await tester.tap(find.text('Closed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelled Derby'), findsOneWidget);
+      expect(find.text('Closed'), findsWidgets);
+    });
+
     testWidgets('lists active shows from Firestore', (tester) async {
       final firestore = FakeFirebaseFirestore();
       final service = ShowService(firestore: firestore);
