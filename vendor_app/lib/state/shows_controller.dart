@@ -55,7 +55,8 @@ class ShowsController extends ChangeNotifier {
 
   String newShowId() => _service.newShowId();
 
-  Future<void> createShow(ShowModel show) => _service.createShow(show: show);
+  Future<void> createShow(ShowModel show, {required List<SlotModel> slots}) =>
+      _service.createShow(show: show, slots: slots);
 
   Future<void> updateShow(ShowModel show) => _service.updateShow(show);
 
