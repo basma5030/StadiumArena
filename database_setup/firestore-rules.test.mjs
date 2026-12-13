@@ -428,8 +428,27 @@ async function addSlotBatch(db, showId, slotId, slot) {
   return batch.commit();
 }
 
-test("25 - Vendor without Auth can create a valid show", async () => {
-  await assertSucceeds(setDoc(doc(vendorDb(), "shows/v-create"), validNewShow()));
+test("25 - Vendor without Auth can create a show with its first slot atomically", async () => {
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.set(doc(db, "shows/v-create"), validNewShow({ slotCount: 1 }));
+  batch.set(doc(db, "shows/v-create/slots/slot-1"), emptySlot());
+  await assertSucceeds(batch.commit());
+});
+
+test("25A - Vendor cannot create a show without an initial slot", async () => {
+  await assertFails(setDoc(
+    doc(vendorDb(), "shows/v-create-without-slot"),
+    validNewShow({ slotCount: 0 })
+  ));
+});
+
+test("25B - Vendor cannot create a show with a slotCount that does not match its slots", async () => {
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.set(doc(db, "shows/v-create-count-mismatch"), validNewShow({ slotCount: 2 }));
+  batch.set(doc(db, "shows/v-create-count-mismatch/slots/slot-1"), emptySlot());
+  await assertFails(batch.commit());
 });
 
 test("26 - Show with wrong titleLowercase is rejected", async () => {
