@@ -83,6 +83,17 @@ void main() {
     expect(find.text('Status: Cancelled'), findsOneWidget);
   });
 
+  testWidgets('shows completed status when the show is completed', (tester) async {
+    await seedBooking(
+      showStatus: ShowStatus.completed,
+      slotStatus: SlotStatus.available,
+      slotStart: DateTime.now().add(const Duration(days: 2)),
+    );
+    await pumpScreen(tester);
+
+    expect(find.text('Status: Completed'), findsOneWidget);
+  });
+
   testWidgets('shows expired status after the slot start time', (tester) async {
     await seedBooking(
       showStatus: ShowStatus.active,
