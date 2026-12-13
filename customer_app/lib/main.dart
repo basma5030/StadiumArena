@@ -225,7 +225,14 @@ class MyApp extends StatelessWidget {
       navigatorKey: customerNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Stadium Arena',
-      theme: ThemeData(useMaterial3: true),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF842B48),
+          surface: Colors.white,
+        ),
+        scaffoldBackgroundColor: Colors.white,
+      ),
       onGenerateRoute: onGenerateCustomerRoute,
       home: ShowsListScreen(
         authService: AuthService(),
