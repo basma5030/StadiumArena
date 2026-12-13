@@ -12,11 +12,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: firebase-production-firestore-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy-firestore:
     name: Deploy Firestore Rules and indexes
     if: github.ref == 'refs/heads/main' && inputs.confirm_production_deploy == true
     runs-on: ubuntu-latest
+    environment: firebase-production
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -26,7 +31,7 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "Missing repository secret: FIREBASE_SERVICE_ACCOUNT" >&2
+            echo "Missing environment secret: FIREBASE_SERVICE_ACCOUNT" >&2
             exit 1
           fi
 
