@@ -114,7 +114,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install backend dependencies
-        run: npm install --no-package-lock
+        run: npm ci
       - name: Syntax check
         run: node --check server.js
       - name: Install Firebase CLI
