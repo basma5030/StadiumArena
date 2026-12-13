@@ -23,7 +23,7 @@ void main() {
     });
     await firestore.doc('shows/show-1/slots/slot-1').set({
       'label': 'Evening',
-      'startAt': DateTime(2026, 12, 12, 18),
+      'startAt': DateTime.now().add(const Duration(days: 30, hours: 18)),
       'totalSeats': 47,
       'bookedSeats': <int>[],
       'totalBooked': 0,
