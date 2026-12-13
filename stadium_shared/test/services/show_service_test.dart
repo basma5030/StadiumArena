@@ -95,12 +95,24 @@ void main() {
         'createdAt': DateTime(2026, 12, 6),
       });
 
+      await shows.doc('completed-show').set({
+        'title': 'Completed Show',
+        'description': 'Completed description',
+        'imageBase64': '',
+        'showDate': DateTime(2026, 12, 19),
+        'status': ShowStatus.completed,
+        'createdAt': DateTime(2026, 12, 7),
+      });
+
       final result = await service.watchActiveShows().first;
 
-      expect(result, hasLength(2));
-      expect(result[0].id, 'new-show');
-      expect(result[1].id, 'old-show');
-      expect(result.every((show) => show.status == ShowStatus.active), isTrue);
+      expect(result, hasLength(4));
+      expect(result.map((show) => show.id), [
+        'completed-show', 'cancelled-show', 'new-show', 'old-show',
+      ]);
+      expect(result.map((show) => show.status).toSet(), {
+        ShowStatus.active, ShowStatus.cancelled, ShowStatus.completed,
+      });
     });
 
     test('keeps cancelled shows visible when there are no active shows', () async {
@@ -249,7 +261,7 @@ void main() {
 
       final result = await service.searchShows('  FI ');
 
-      expect(result.map((s) => s.id), ['a', 'c']);
+      expect(result.map((s) => s.id), ['a', 'c', 'd']);
       expect(await service.searchShows('f'), hasLength(4));
       expect(await service.searchShows('zzz'), isEmpty);
       expect(await service.searchShows('   '), isEmpty);
