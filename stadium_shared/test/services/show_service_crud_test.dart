@@ -446,9 +446,11 @@ void main() {
       );
       expect(slots.docs.first.data()['bookedSeats'], [1, 2]);
       expect(booking.exists, isTrue);
-      final visibleShows = await service.watchActiveShows().first;
-      expect(visibleShows, hasLength(1));
-      expect(visibleShows.single.status, ShowStatus.cancelled);
+      // Vendor history includes cancelled shows; customer discovery does not.
+      final vendorShows = await service.watchVendorShows().first;
+      expect(vendorShows, hasLength(1));
+      expect(vendorShows.single.status, ShowStatus.cancelled);
+      expect(await service.watchActiveShows().first, isEmpty);
     });
   });
 }

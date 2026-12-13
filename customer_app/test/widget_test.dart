@@ -154,8 +154,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Champions Cup Final'), findsOneWidget);
-      expect(find.text('Cancelled Friendly'), findsOneWidget);
-      expect(find.text('Cancelled'), findsOneWidget);
+      // Cancelled shows stay readable in booking history, not customer discovery.
+      expect(find.text('Cancelled Friendly'), findsNothing);
 
       await tester.scrollUntilVisible(
         find.text('City Derby Night'),
