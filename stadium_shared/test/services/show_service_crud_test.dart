@@ -247,7 +247,7 @@ void main() {
         showId: 'show-1',
         slot: makeSlot(id: 'slot-3', hour: 16),
       );
-      expect(await service.nextAvailableSlotId('show-1'), 'slot-3');
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-4');
       await service.deleteSlot(showId: 'show-1', slotId: 'slot-1');
       expect(await service.nextAvailableSlotId('show-1'), 'slot-1');
     });
