@@ -6,7 +6,7 @@ process.env.GCLOUD_PROJECT = "demo-stadium-arena";
 process.env.FCM_DRY_RUN = "true";
 process.env.VENDOR_FCM_TOKEN = "trusted-vendor-device-token-for-emulator";
 
-const { Timestamp } = require("firebase-admin/firestore");
+const { FieldValue } = require("firebase-admin/firestore");
 const { db, pollBookings, pollShowAndSlotChanges } = require("./server");
 
 async function clearDatabase() {
@@ -48,7 +48,7 @@ test("first poll ignores legacy bookings and later notifies each new booking onc
     seats: [1, 2, 3],
     seatCount: 3,
     userId: "customer-1",
-    createdAt: Timestamp.now(),
+    createdAt: FieldValue.serverTimestamp(),
   });
 
   await pollBookings();
