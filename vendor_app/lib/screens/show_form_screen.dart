@@ -64,7 +64,20 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
       firstDate: initial.isBefore(today) ? initial : today,
       lastDate: DateTime(today.year + 3),
     );
-    if (picked != null) setState(() => _showDate = picked);
+    if (picked != null) {
+      setState(() {
+        _showDate = picked;
+        // Initial slots belong to the show day. If the vendor changes the
+        // date after adding slots, preserve each selected time and move it
+        // to the newly selected day before creation.
+        for (var index = 0; index < _initialSlots.length; index++) {
+          _initialSlots[index] = moveSlotFormResultToDate(
+            _initialSlots[index],
+            picked,
+          );
+        }
+      });
+    }
   }
 
   Future<void> _pickImage(ImageSource source) async {
