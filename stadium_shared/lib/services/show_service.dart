@@ -71,6 +71,15 @@ class ShowService {
         .map((snapshot) => _parseShows(snapshot.docs));
   }
 
+  /// All shows for the Vendor dashboard, including cancelled/completed shows.
+  /// Customer discovery must continue using [watchActiveShows].
+  Stream<List<ShowModel>> watchVendorShows() {
+    return _shows
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => _parseShows(snapshot.docs));
+  }
+
   /// Active shows whose title contains [query] (case-insensitive).
   /// The same matching helper is used by the customer list UI.
   Future<List<ShowModel>> searchShows(String query, {int limit = 20}) async {
