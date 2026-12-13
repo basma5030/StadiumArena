@@ -65,7 +65,7 @@ void main() {
   });
 
   group('ShowService.watchActiveShows', () {
-    test('returns all supported show statuses ordered by newest createdAt first', () async {
+    test('returns only active shows ordered by newest createdAt first', () async {
       final shows = firestore.collection('shows');
 
       await shows.doc('old-show').set({
@@ -106,16 +106,12 @@ void main() {
 
       final result = await service.watchActiveShows().first;
 
-      expect(result, hasLength(4));
-      expect(result.map((show) => show.id), [
-        'completed-show', 'cancelled-show', 'new-show', 'old-show',
-      ]);
-      expect(result.map((show) => show.status).toSet(), {
-        ShowStatus.active, ShowStatus.cancelled, ShowStatus.completed,
-      });
+      expect(result, hasLength(2));
+      expect(result.map((show) => show.id), ['new-show', 'old-show']);
+      expect(result.every((show) => show.status == ShowStatus.active), isTrue);
     });
 
-    test('keeps cancelled shows visible when there are no active shows', () async {
+    test('does not discover cancelled or completed shows when no active shows exist', () async {
       await firestore.collection('shows').doc('cancelled-show').set({
         'title': 'Cancelled Show',
         'description': '',
@@ -125,10 +121,18 @@ void main() {
         'createdAt': DateTime(2026, 12, 1),
       });
 
+      await firestore.collection('shows').doc('completed-show').set({
+        'title': 'Completed Show',
+        'description': '',
+        'imageBase64': '',
+        'showDate': DateTime(2026, 12, 12),
+        'status': ShowStatus.completed,
+        'createdAt': DateTime(2026, 12, 2),
+      });
+
       final result = await service.watchActiveShows().first;
 
-      expect(result, hasLength(1));
-      expect(result.single.status, ShowStatus.cancelled);
+      expect(result, isEmpty);
     });
   });
 
@@ -147,6 +151,21 @@ void main() {
       expect(result, isNotNull);
       expect(result!.id, 'show-1');
       expect(result.title, 'Test Match');
+    });
+
+    test('still reads a cancelled show for historical booking details', () async {
+      await firestore.collection('shows').doc('cancelled-show').set({
+        'title': 'Cancelled Show',
+        'description': 'Historical booking',
+        'imageBase64': '',
+        'showDate': DateTime(2026, 12, 12),
+        'status': ShowStatus.cancelled,
+      });
+
+      final result = await service.getShow('cancelled-show');
+
+      expect(result, isNotNull);
+      expect(result!.status, ShowStatus.cancelled);
     });
 
     test('returns null when the show does not exist', () async {
@@ -261,8 +280,9 @@ void main() {
 
       final result = await service.searchShows('  FI ');
 
-      expect(result.map((s) => s.id), ['a', 'd', 'c']);
-      expect(await service.searchShows('f'), hasLength(4));
+      expect(result.map((s) => s.id), ['a', 'c']);
+      expect(result.every((show) => show.status == ShowStatus.active), isTrue);
+      expect(await service.searchShows('f'), hasLength(3));
       expect(await service.searchShows('zzz'), isEmpty);
       expect(await service.searchShows('   '), isEmpty);
     });
