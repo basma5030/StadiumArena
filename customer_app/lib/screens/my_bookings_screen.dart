@@ -70,11 +70,53 @@ class MyBookingsScreen extends StatelessWidget {
   }
 }
 
-class _BookingCard extends StatelessWidget {
-  const _BookingCard({required this.data, required this.firestore});
+class _BookingCard extends StatefulWidget {
+  const _BookingCard({super.key, required this.data, required this.firestore});
 
   final Map<String, dynamic> data;
   final FirebaseFirestore firestore;
+
+  @override
+  State<_BookingCard> createState() => _BookingCardState();
+}
+
+class _BookingCardState extends State<_BookingCard> {
+  late Future<ShowModel?> _showFuture;
+  Future<DocumentSnapshot<Map<String, dynamic>>>? _slotFuture;
+
+  String get _showId => widget.data['showId']?.toString() ?? '';
+  String get _slotId => widget.data['slotId']?.toString() ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDetails();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BookingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.firestore != widget.firestore ||
+        oldWidget.data['showId'] != widget.data['showId'] ||
+        oldWidget.data['slotId'] != widget.data['slotId']) {
+      _loadDetails();
+    }
+  }
+
+  void _loadDetails() {
+    _showFuture = _showId.isEmpty
+        ? Future<ShowModel?>.value(null)
+        : ShowService(firestore: widget.firestore).getShow(_showId);
+
+    _slotFuture = _showId.isEmpty || _slotId.isEmpty
+        ? null
+        : widget.firestore
+            .collection(FirestoreCollections.shows)
+            .doc(_showId)
+            .collection(FirestoreCollections.slots)
+            .doc(_slotId)
+            .get();
+  }
 
   DateTime? _readDate(dynamic value) {
     if (value is Timestamp) return value.toDate();
@@ -84,32 +126,16 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showId = data['showId']?.toString() ?? '';
-    final slotId = data['slotId']?.toString() ?? '';
-    final seats = (data['seats'] as List? ?? const [])
+    final seats = (widget.data['seats'] as List? ?? const [])
         .map((seat) => seat.toString())
         .toList();
-    final createdAt = _readDate(data['createdAt'])?.toLocal();
-    final rawStatus = data['status']?.toString() ?? 'Unknown';
-
-    final showFuture = showId.isEmpty
-        ? Future<ShowModel?>.value(null)
-        : ShowService(firestore: firestore).getShow(showId);
+    final createdAt = _readDate(widget.data['createdAt'])?.toLocal();
+    final rawStatus = widget.data['status']?.toString() ?? 'Unknown';
 
     return FutureBuilder<ShowModel?>(
-      future: showFuture,
+      future: _showFuture,
       builder: (context, showSnapshot) {
         final show = showSnapshot.data;
-        final slotFuture = showId.isEmpty || slotId.isEmpty
-            ? Future<DocumentSnapshot<Map<String, dynamic>>>.error(
-                StateError('Slot unavailable'),
-              )
-            : firestore
-                .collection(FirestoreCollections.shows)
-                .doc(showId)
-                .collection(FirestoreCollections.slots)
-                .doc(slotId)
-                .get();
 
         return Card(
           clipBehavior: Clip.antiAlias,
@@ -129,9 +155,11 @@ class _BookingCard extends StatelessWidget {
                   children: [
                     Text(
                       show?.title ??
-                          (showId.isEmpty
-                              ? 'Show'
-                              : 'Show details unavailable'),
+                          (showSnapshot.connectionState == ConnectionState.waiting
+                              ? 'Loading show...'
+                              : (_showId.isEmpty
+                                  ? 'Show'
+                                  : 'Show details unavailable')),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 6),
@@ -141,7 +169,7 @@ class _BookingCard extends StatelessWidget {
                         '${show.showDate.toLocal().toString().split(' ')[0]}',
                       ),
                     FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                      future: slotFuture,
+                      future: _slotFuture,
                       builder: (context, slotSnapshot) {
                         final slotData = slotSnapshot.data?.data();
                         final label = slotData?['label']?.toString();
@@ -152,19 +180,18 @@ class _BookingCard extends StatelessWidget {
                                 .format(context);
                         final slotStatus =
                             slotData?['status']?.toString() ?? '';
-                        final displayStatus =
-                            _displayStatus(
-                              rawStatus: rawStatus,
-                              showStatus: show?.status,
-                              slotStatus: slotStatus,
-                              startAt: startAt,
-                            );
+                        final displayStatus = _displayStatus(
+                          rawStatus: rawStatus,
+                          showStatus: show?.status,
+                          slotStatus: slotStatus,
+                          startAt: startAt,
+                        );
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Slot: ${label ?? slotId}'
+                              'Slot: ${label ?? _slotId}'
                               '${time == null ? '' : ' · $time'}',
                             ),
                             const SizedBox(height: 6),
