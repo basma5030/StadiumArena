@@ -131,9 +131,9 @@ test("01 - Anyone can read an active show", async () => {
   await assertSucceeds(getDoc(doc(db, "shows/active-test")));
 });
 
-test("02 - Anyone cannot read an inactive show", async () => {
+test("02 - Anyone can read a cancelled show for existing booking details", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
-  await assertFails(getDoc(doc(db, "shows/inactive-test")));
+  await assertSucceeds(getDoc(doc(db, "shows/inactive-test")));
 });
 
 test("03 - A show with missing required fields is rejected", async () => {
@@ -151,9 +151,9 @@ test("04 - Anyone can read slots of an active show", async () => {
   );
 });
 
-test("05 - Anyone cannot read slots of an inactive show", async () => {
+test("05 - Anyone can read slots of a cancelled show for existing bookings", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
-  await assertFails(
+  await assertSucceeds(
     getDoc(doc(db, "shows/inactive-test/slots/slot-b"))
   );
 });
@@ -349,7 +349,7 @@ test("23 - Slots query ordered by startAt works for an active show", async () =>
   assert.equal(result.docs[1].id, "slot-c");
 });
 
-test("24 - Slots query for an inactive show is denied", async () => {
+test("24 - Slots query for a cancelled show remains readable", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
 
   const slotsQuery = query(
@@ -357,7 +357,8 @@ test("24 - Slots query for an inactive show is denied", async () => {
     orderBy("startAt", "asc")
   );
 
-  await assertFails(getDocs(slotsQuery));
+  const result = await assertSucceeds(getDocs(slotsQuery));
+  assert.equal(result.size, 1);
 });
 
 
