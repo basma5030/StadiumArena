@@ -103,7 +103,10 @@ class VendorApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         title: 'Stadium Arena Vendor',
         theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF842B48),
+            surface: Colors.white,
+          ),
           useMaterial3: true,
         ),
         onGenerateRoute: _onGenerateVendorRoute,
