@@ -249,9 +249,15 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shows'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-        actions: [..._authActions(), _notificationsAction()],
+        backgroundColor: Colors.white,
+        foregroundColor: Theme.of(context).colorScheme.primary,
+        actions: [
+          if (_currentUser != null)
+            IconButton(tooltip: 'My Bookings',
+              onPressed: () => Navigator.of(context).pushNamed<void>(CustomerRoutes.myBookings),
+              icon: const Icon(Icons.confirmation_number_outlined)),
+          ..._authActions(), _notificationsAction(),
+        ],
       ),
       body: Column(
         children: [
@@ -377,7 +383,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                                       Text(
                                         'View Details',
                                         style: TextStyle(
-                                          color: Colors.blue,
+                                          color: Theme.of(context).colorScheme.primary,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
