@@ -143,6 +143,18 @@ service cloud.firestore {
         + (slotDeleted(showId, 'slot-5') ? 1 : 0) == 1;
     }
 
+    function initialShowSlotsMatchCount(showId, slotCount) {
+      let createdCount = (slotCreated(showId, 'slot-1') ? 1 : 0)
+        + (slotCreated(showId, 'slot-2') ? 1 : 0)
+        + (slotCreated(showId, 'slot-3') ? 1 : 0)
+        + (slotCreated(showId, 'slot-4') ? 1 : 0)
+        + (slotCreated(showId, 'slot-5') ? 1 : 0);
+      return slotCount is int
+        && slotCount >= 1
+        && slotCount <= 5
+        && createdCount == slotCount;
+    }
+
     // The counter is metadata, not the security boundary. It may only move
     // by one when exactly one stable slot document is created/deleted.
     function isSlotCountIncremented(showId) {
@@ -299,7 +311,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.imageBase64 is string
         && request.resource.data.imageBase64.size() > 0
-        && request.resource.data.slotCount is int
+        && initialShowSlotsMatchCount(showId, request.resource.data.slotCount)
         && !('imageUrl' in request.resource.data)
         && !('imageStoragePath' in request.resource.data);
 
