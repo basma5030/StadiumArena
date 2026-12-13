@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +26,7 @@ class BookingScreen extends StatefulWidget {
     this.slotLabel,
     this.userId,
     this.bookingService,
+    this.firestore,
     this.auth,
     this.authService,
   });
@@ -35,6 +37,7 @@ class BookingScreen extends StatefulWidget {
   final String? slotLabel;
   final String? userId;
   final BookingService? bookingService;
+  final FirebaseFirestore? firestore;
   final FirebaseAuth? auth;
   final AuthService? authService;
 
@@ -163,6 +166,7 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
           child: _BookingView(
             userId: uid,
+            firestore: widget.firestore ?? (Firebase.apps.isEmpty ? null : FirebaseFirestore.instance),
             showTitle: widget.showTitle,
             slotLabel: widget.slotLabel,
           ),
@@ -173,9 +177,10 @@ class _BookingScreenState extends State<BookingScreen> {
 }
 
 class _BookingView extends StatelessWidget {
-  const _BookingView({required this.userId, this.showTitle, this.slotLabel});
+  const _BookingView({required this.userId, required this.firestore, this.showTitle, this.slotLabel});
 
   final String userId;
+  final FirebaseFirestore? firestore;
   final String? showTitle;
   final String? slotLabel;
 
@@ -254,7 +259,7 @@ class _BookingView extends StatelessWidget {
                   : 'Could not load the seats.',
               onRetry: controller.retry,
             ),
-            BookingLoadStatus.ready => _SeatsView(controller: controller, userId: userId),
+            BookingLoadStatus.ready => _SeatsView(controller: controller, userId: userId, firestore: firestore),
           },
           bottomNavigationBar: controller.status == BookingLoadStatus.ready
               ? _ConfirmBar(
@@ -270,10 +275,11 @@ class _BookingView extends StatelessWidget {
 }
 
 class _SeatsView extends StatelessWidget {
-  const _SeatsView({required this.controller, required this.userId});
+  const _SeatsView({required this.controller, required this.userId, required this.firestore});
 
   final BookingController controller;
   final String userId;
+  final FirebaseFirestore? firestore;
 
   @override
   Widget build(BuildContext context) {
@@ -315,32 +321,43 @@ class _SeatsView extends StatelessWidget {
           style: theme.textTheme.labelLarge?.copyWith(letterSpacing: 4),
         ),
         const SizedBox(height: 12),
-        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: FirebaseFirestore.instance.collection('bookings')
-              .where('userId', isEqualTo: userId)
-              .snapshots(),
-          builder: (context, snapshot) {
-            final ownSeats = <int>{};
-            for (final doc in snapshot.data?.docs ?? const []) {
-              final data = doc.data();
-              if (data['showId'] != controller.showId || data['slotId'] != controller.slotId) continue;
-              final seats = data['seats'];
-              if (seats is List) {
-                ownSeats.addAll(seats.whereType<num>().map((value) => value.toInt()));
+        if (firestore == null)
+          SizedBox(
+            width: double.infinity,
+            child: SeatGrid(
+              bookedSeats: slot.bookedSeats,
+              selectedSeats: controller.selectedSeats,
+              onSeatTap: controller.toggleSeat,
+              enabled: controller.isBookable && !controller.submitting,
+            ),
+          )
+        else
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: firestore!.collection('bookings')
+                .where('userId', isEqualTo: userId)
+                .snapshots(),
+            builder: (context, snapshot) {
+              final ownSeats = <int>{};
+              for (final doc in snapshot.data?.docs ?? const []) {
+                final data = doc.data();
+                if (data['showId'] != controller.showId || data['slotId'] != controller.slotId) continue;
+                final seats = data['seats'];
+                if (seats is List) {
+                  ownSeats.addAll(seats.whereType<num>().map((value) => value.toInt()));
+                }
               }
-            }
-            return SizedBox(
-              width: double.infinity,
-              child: SeatGrid(
-                bookedSeats: slot.bookedSeats,
-                ownBookedSeats: ownSeats,
-                selectedSeats: controller.selectedSeats,
-                onSeatTap: controller.toggleSeat,
-                enabled: controller.isBookable && !controller.submitting,
-              ),
-            );
-          },
-        ),
+              return SizedBox(
+                width: double.infinity,
+                child: SeatGrid(
+                  bookedSeats: slot.bookedSeats,
+                  ownBookedSeats: ownSeats,
+                  selectedSeats: controller.selectedSeats,
+                  onSeatTap: controller.toggleSeat,
+                  enabled: controller.isBookable && !controller.submitting,
+                ),
+              );
+            },
+          ),
         const SizedBox(height: 16),
         const SeatLegend(),
       ],
