@@ -6,6 +6,7 @@ process.env.GCLOUD_PROJECT = "demo-stadium-arena";
 process.env.FCM_DRY_RUN = "true";
 process.env.VENDOR_FCM_TOKEN = "trusted-vendor-device-token-for-emulator";
 
+const { Timestamp } = require("firebase-admin/firestore");
 const { db, pollBookings, pollShowAndSlotChanges } = require("./server");
 
 async function clearDatabase() {
@@ -25,10 +26,21 @@ after(async () => {
   await clearDatabase();
 });
 
-test("confirmed booking sends one direct notification to the provisioned Vendor phone", async () => {
+test("first poll ignores legacy bookings and later notifies each new booking once", async () => {
   await db.collection("shows").doc("show-1").set({ title: "Final Match" });
   await db.collection("shows").doc("show-1").collection("slots").doc("slot-1")
     .set({ label: "6 PM" });
+
+  // Existing/legacy bookings must not cause a notification on worker startup.
+  await db.collection("bookings").doc("legacy-booking").set({
+    status: "confirmed", showId: "show-1", slotId: "slot-1",
+    seats: [9], seatCount: 1, userId: "old-customer",
+  });
+  await pollBookings();
+  assert.equal((await recordedMessages()).length, 0);
+
+  // Simulate a booking created after the first-poll baseline.
+  await new Promise((resolve) => setTimeout(resolve, 5));
   await db.collection("bookings").doc("booking-1").set({
     status: "confirmed",
     showId: "show-1",
@@ -36,6 +48,7 @@ test("confirmed booking sends one direct notification to the provisioned Vendor 
     seats: [1, 2, 3],
     seatCount: 3,
     userId: "customer-1",
+    createdAt: Timestamp.now(),
   });
 
   await pollBookings();
@@ -47,7 +60,7 @@ test("confirmed booking sends one direct notification to the provisioned Vendor 
   assert.equal(vendorMessages[0].topic, undefined);
   assert.equal(vendorMessages[0].data.type, "booking_created");
   assert.match(vendorMessages[0].data.body, /3 new seats booked/);
-  assert.match(vendorMessages[0].data.body, /3\/47/);
+  assert.match(vendorMessages[0].data.body, /4\/47/);
   assert.equal((await db.collection("vendorNotificationEvents").get()).size, 1);
 });
 

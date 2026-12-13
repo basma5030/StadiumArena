@@ -430,17 +430,47 @@ async function pollShowAndSlotChanges() {
   }
 }
 
+async function getVendorBookingBaseline() {
+  const baselineRef = db.collection("backendNotificationState")
+    .doc("vendor_booking_poll_baseline");
+
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(baselineRef);
+    const existingBaseline = snapshot.exists ? snapshot.get("initializedAt") : null;
+    if (existingBaseline && typeof existingBaseline.toMillis === "function") {
+      return existingBaseline;
+    }
+
+    // The first successful poll establishes a cutoff. Existing bookings,
+    // including legacy documents without createdAt, must never trigger a
+    // Vendor push merely because this worker was started for the first time.
+    const initializedAt = Timestamp.now();
+    transaction.set(baselineRef, {
+      kind: "vendor_booking_poll_baseline",
+      initializedAt,
+      updatedAt: initializedAt,
+    }, { merge: true });
+    return initializedAt;
+  });
+}
+
 async function pollBookings() {
   if (polling || shuttingDown) return;
   polling = true;
   try {
-    // This query uses the existing status field only. It deliberately avoids
-    // assuming a createdAt field name/format and catches up after host sleep.
+    // Establish the baseline before reading bookings. Only bookings committed
+    // after this timestamp are eligible for Vendor notifications. The client
+    // writes createdAt with FieldValue.serverTimestamp() in its booking
+    // transaction; legacy/missing timestamps fail closed and are ignored.
+    const baseline = await getVendorBookingBaseline();
     const snapshot = await db.collection("bookings")
       .where("status", "==", "confirmed")
       .get();
     for (const document of snapshot.docs) {
       if (shuttingDown) break;
+      const createdAt = document.get("createdAt");
+      if (!createdAt || typeof createdAt.toMillis !== "function" ||
+          createdAt.toMillis() <= baseline.toMillis()) continue;
       await deliverBooking(document);
     }
     if (!shuttingDown) await pollShowAndSlotChanges();
