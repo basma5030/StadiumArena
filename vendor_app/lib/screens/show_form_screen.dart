@@ -305,8 +305,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
                       leading: const Icon(Icons.schedule),
                       title: Text(_initialSlots[index].label),
                       subtitle: Text(
-                        TimeOfDay.fromDateTime(_initialSlots[index].startAt).format(context) +
-                        ' · ${StadiumLimits.totalSeats} seats',
+                        '${TimeOfDay.fromDateTime(_initialSlots[index].startAt).format(context)} · ${StadiumLimits.totalSeats} seats',
                       ),
                       trailing: IconButton(
                         tooltip: 'Remove slot',

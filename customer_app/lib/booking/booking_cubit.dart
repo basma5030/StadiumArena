@@ -20,9 +20,8 @@ class BookingActionState {
 /// Handles the confirmation action while BookingController (Provider)
 /// continues to own the live slot and local seat-selection state.
 class BookingCubit extends Cubit<BookingActionState> {
-  BookingCubit({required BookingController controller})
-      : _controller = controller,
-        super(const BookingActionState());
+  BookingCubit({required this._controller})
+      : super(const BookingActionState());
 
   final BookingController _controller;
 
