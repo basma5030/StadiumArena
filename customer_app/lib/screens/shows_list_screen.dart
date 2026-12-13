@@ -163,6 +163,15 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     );
   }
 
+  String _showStatusLabel(ShowModel show) {
+    if (show.status == ShowStatus.cancelled) return 'Cancelled';
+    if (show.status == ShowStatus.completed ||
+        !ShowService.isShowCurrentOrUpcoming(show)) {
+      return 'Completed';
+    }
+    return 'Upcoming';
+  }
+
   Future<void> _signOut() async {
     final authService = widget.authService;
     if (authService == null || _signingOut) return;
@@ -314,14 +323,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                 if (shows.isEmpty) {
                   return const Center(child: Text('No shows available'));
                 }
-                final upcomingShows = shows
-                    .where(ShowService.isShowCurrentOrUpcoming)
-                    .toList(growable: false);
-                if (upcomingShows.isEmpty) {
-                  return const Center(child: Text('No upcoming shows available'));
-                }
-
-                final filteredShows = upcomingShows
+                final filteredShows = shows
                     .where((show) => ShowService.matchesSearch(show, _searchQuery))
                     .toList(growable: false);
 
@@ -375,6 +377,14 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                                   const SizedBox(height: 12),
                                   Text(
                                     'Date: ${show.showDate.toLocal().toString().split(' ')[0]}',
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Chip(
+                                      label: Text(_showStatusLabel(show)),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
                                   ),
                                   const SizedBox(height: 4),
                                   Row(

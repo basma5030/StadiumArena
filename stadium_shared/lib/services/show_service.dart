@@ -61,11 +61,11 @@ class ShowService {
   // Reads
   // ---------------------------------------------------------------------------
 
-  /// Active shows, newest first. Documents that cannot be parsed are skipped
-  /// (and logged) instead of failing the whole stream.
+  /// All customer-visible shows, newest first. Completed and cancelled shows
+  /// remain visible with a status label; only unsupported statuses are excluded.
   Stream<List<ShowModel>> watchActiveShows() {
     return _shows
-        .where('status', isEqualTo: ShowStatus.active)
+        .where('status', whereIn: ShowStatus.values)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) => _parseShows(snapshot.docs));
@@ -81,16 +81,16 @@ class ShowService {
         .map((snapshot) => _parseShows(snapshot.docs));
   }
 
-  /// Active shows whose title contains [query] (case-insensitive).
+  /// Shows of every supported status whose title contains [query] (case-insensitive).
   /// The same matching helper is used by the customer list UI.
   Future<List<ShowModel>> searchShows(String query, {int limit = 20}) async {
     final normalized = normalizeTitle(query);
     if (normalized.isEmpty) return const [];
 
-    // Firestore does not support substring matching natively. Fetch active
-    // titles, then apply the same case-insensitive contains rule as the UI.
+    // Firestore does not support substring matching natively. Fetch supported
+    // show statuses, then apply the same case-insensitive contains rule as the UI.
     final snapshot = await _shows
-        .where('status', isEqualTo: ShowStatus.active)
+        .where('status', whereIn: ShowStatus.values)
         .orderBy('titleLowercase')
         .get();
 

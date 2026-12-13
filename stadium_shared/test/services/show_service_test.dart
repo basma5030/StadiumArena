@@ -65,7 +65,7 @@ void main() {
   });
 
   group('ShowService.watchActiveShows', () {
-    test('returns active shows ordered by newest createdAt first', () async {
+    test('returns all supported show statuses ordered by newest createdAt first', () async {
       final shows = firestore.collection('shows');
 
       await shows.doc('old-show').set({
@@ -103,7 +103,7 @@ void main() {
       expect(result.every((show) => show.status == ShowStatus.active), isTrue);
     });
 
-    test('returns an empty list when there are no active shows', () async {
+    test('keeps cancelled shows visible when there are no active shows', () async {
       await firestore.collection('shows').doc('cancelled-show').set({
         'title': 'Cancelled Show',
         'description': '',
@@ -115,7 +115,8 @@ void main() {
 
       final result = await service.watchActiveShows().first;
 
-      expect(result, isEmpty);
+      expect(result, hasLength(1));
+      expect(result.single.status, ShowStatus.cancelled);
     });
   });
 
@@ -185,13 +186,16 @@ void main() {
   });
 
   group('ShowService robustness and search', () {
-    Future<void> addShow(String id, String title, {DateTime? createdAt}) {
+    Future<void> addShow(String id, String title, {
+      DateTime? createdAt,
+      String status = ShowStatus.active,
+    }) {
       return firestore.collection('shows').doc(id).set({
         'title': title,
         'description': 'd',
         'imageBase64': '',
         'showDate': DateTime(2026, 12, 12),
-        'status': ShowStatus.active,
+        'status': status,
         'createdAt': createdAt ?? DateTime(2026, 12, 1),
         'titleLowercase': title.trim().toLowerCase(),
       });
@@ -241,11 +245,12 @@ void main() {
       await addShow('a', 'Final Match');
       await addShow('b', 'Friendly Game');
       await addShow('c', 'Semi Final');
+      await addShow('d', 'Final Old Match', status: ShowStatus.completed);
 
       final result = await service.searchShows('  FI ');
 
       expect(result.map((s) => s.id), ['a', 'c']);
-      expect(await service.searchShows('f'), hasLength(3));
+      expect(await service.searchShows('f'), hasLength(4));
       expect(await service.searchShows('zzz'), isEmpty);
       expect(await service.searchShows('   '), isEmpty);
     });
