@@ -42,6 +42,19 @@ void main() {
     expect(seatColor(tester, 10), SeatGrid.availableColor);
   });
 
+  testWidgets('only booked seats can be highlighted as owned', (tester) async {
+    await pumpGrid(
+      tester,
+      const SeatGrid(
+        bookedSeats: [4],
+        ownBookedSeats: {4, 5},
+      ),
+    );
+
+    expect(seatColor(tester, 4), SeatGrid.ownBookedColor);
+    expect(seatColor(tester, 5), SeatGrid.availableColor);
+  });
+
   testWidgets('fits the 47-seat grid in a narrow 328dp content area', (
     tester,
   ) async {
