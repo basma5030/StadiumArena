@@ -305,16 +305,16 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                 }
 
                 final shows = snapshot.data ?? const [];
-                if (shows.isEmpty) {
-                  return const Center(child: Text('No shows available'));
+                final upcomingShows = shows
+                    .where(ShowService.isShowCurrentOrUpcoming)
+                    .toList(growable: false);
+                if (upcomingShows.isEmpty) {
+                  return const Center(child: Text('No upcoming shows available'));
                 }
 
-                final query = ShowService.normalizeTitle(_searchQuery);
-                final filteredShows = shows.where((show) {
-                  final title = show.titleLowercase ??
-                      ShowService.normalizeTitle(show.title);
-                  return title.contains(query);
-                }).toList();
+                final filteredShows = upcomingShows
+                    .where((show) => ShowService.matchesSearch(show, _searchQuery))
+                    .toList(growable: false);
 
                 if (filteredShows.isEmpty) {
                   return const Center(
@@ -367,8 +367,6 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                                   Text(
                                     'Date: ${show.showDate.toLocal().toString().split(' ')[0]}',
                                   ),
-                                  const SizedBox(height: 8),
-                                  Chip(label: Text(show.status)),
                                   const SizedBox(height: 4),
                                   const Row(
                                     mainAxisAlignment: MainAxisAlignment.end,

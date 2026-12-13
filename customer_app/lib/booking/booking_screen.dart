@@ -277,7 +277,9 @@ class _SeatsView extends StatelessWidget {
     final theme = Theme.of(context);
 
     String? banner;
-    if (slot.status == SlotStatus.cancelled) {
+    if (!ShowService.isSlotUpcoming(slot)) {
+      banner = 'This time slot has already started. Booking is closed.';
+    } else if (slot.status == SlotStatus.cancelled) {
       banner = 'This time slot was cancelled. Booking is closed.';
     } else if (slot.totalBooked >= StadiumLimits.totalSeats) {
       banner = 'This time slot is fully booked.';

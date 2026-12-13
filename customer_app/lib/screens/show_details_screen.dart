@@ -152,9 +152,11 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
                             return const Text('Failed to load time slots.');
                           }
 
-                          final slots = slotSnapshot.data ?? const [];
+                          final slots = (slotSnapshot.data ?? const [])
+                              .where(ShowService.isSlotUpcoming)
+                              .toList(growable: false);
                           if (slots.isEmpty) {
-                            return const Text('No time slots available');
+                            return const Text('No upcoming time slots available');
                           }
 
                           return ListView.builder(
