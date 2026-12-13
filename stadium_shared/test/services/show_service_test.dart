@@ -11,6 +11,59 @@ void main() {
     service = ShowService(firestore: firestore);
   });
 
+  group('ShowService.createShow', () {
+    final show = ShowModel(
+      id: 'new-show',
+      title: 'Final Match',
+      description: 'Championship final',
+      imageBase64: 'aGVsbG8=',
+      showDate: DateTime(2030, 12, 12),
+      status: ShowStatus.active,
+    );
+
+    test('rejects creating a show without an initial slot', () async {
+      await expectLater(
+        service.createShow(show: show),
+        throwsA(
+          isA<ShowServiceException>().having(
+            (error) => error.code,
+            'code',
+            ShowServiceError.invalidData,
+          ),
+        ),
+      );
+
+      expect(
+        await firestore.collection('shows').doc('new-show').get(),
+        isNotNull,
+      );
+      expect(
+        (await firestore.collection('shows').doc('new-show').get()).exists,
+        isFalse,
+      );
+    });
+
+    test('creates a show atomically with at least one initial slot', () async {
+      final slot = SlotModel.newEmpty(
+        id: 'slot-1',
+        label: 'Evening',
+        startAt: DateTime(2030, 12, 12, 19),
+      );
+
+      await service.createShow(show: show, slots: [slot]);
+
+      final savedShow =
+          await firestore.collection('shows').doc('new-show').get();
+      final savedSlot = await firestore
+          .collection('shows/new-show/slots')
+          .doc('slot-1')
+          .get();
+
+      expect(savedShow.data()?['slotCount'], 1);
+      expect(savedSlot.exists, isTrue);
+    });
+  });
+
   group('ShowService.watchActiveShows', () {
     test('returns active shows ordered by newest createdAt first', () async {
       final shows = firestore.collection('shows');
