@@ -7,6 +7,7 @@ import '../widgets/show_image.dart';
 
 class MyBookingsScreen extends StatelessWidget {
   const MyBookingsScreen({super.key, this.firestore, this.user});
+
   final FirebaseFirestore? firestore;
   final User? user;
 
@@ -19,12 +20,15 @@ class MyBookingsScreen extends StatelessWidget {
         body: const Center(child: Text('Sign in to view your bookings.')),
       );
     }
+
     final db = firestore ?? FirebaseFirestore.instance;
     return Scaffold(
       appBar: AppBar(title: const Text('My Bookings')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db.collection('bookings')
-            .where('userId', isEqualTo: currentUser.uid).snapshots(),
+        stream: db
+            .collection(FirestoreCollections.bookings)
+            .where('userId', isEqualTo: currentUser.uid)
+            .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const Center(child: Text('Could not load bookings.'));
@@ -32,79 +36,177 @@ class MyBookingsScreen extends StatelessWidget {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
+
           final docs = [...snapshot.data!.docs];
           docs.sort((a, b) {
-            final av = a.data()['createdAt'];
-            final bv = b.data()['createdAt'];
-            final ad = av is Timestamp ? av.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
-            final bd = bv is Timestamp ? bv.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
-            return bd.compareTo(ad);
+            final aDate = _dateValue(a.data()['createdAt']);
+            final bDate = _dateValue(b.data()['createdAt']);
+            return (bDate ?? DateTime.fromMillisecondsSinceEpoch(0))
+                .compareTo(aDate ?? DateTime.fromMillisecondsSinceEpoch(0));
           });
-          if (docs.isEmpty) return const Center(child: Text('You have no bookings yet.'));
+
+          if (docs.isEmpty) {
+            return const Center(child: Text('You have no bookings yet.'));
+          }
+
           return ListView.separated(
             padding: const EdgeInsets.all(12),
             itemCount: docs.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) => _BookingCard(data: docs[index].data()),
+            itemBuilder: (context, index) => _BookingCard(
+              data: docs[index].data(),
+              firestore: db,
+            ),
           );
         },
       ),
     );
   }
+
+  static DateTime? _dateValue(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
 }
 
 class _BookingCard extends StatelessWidget {
-  const _BookingCard({required this.data});
+  const _BookingCard({required this.data, required this.firestore});
+
   final Map<String, dynamic> data;
+  final FirebaseFirestore firestore;
+
+  DateTime? _readDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final showId = data['showId']?.toString() ?? '';
     final slotId = data['slotId']?.toString() ?? '';
-    final seats = (data['seats'] as List? ?? const []).map((e) => e.toString()).toList();
-    final created = data['createdAt'];
-    final createdAt = created is Timestamp ? created.toDate().toLocal() : null;
-    final status = data['status']?.toString() ?? 'unknown';
+    final seats = (data['seats'] as List? ?? const [])
+        .map((seat) => seat.toString())
+        .toList();
+    final createdAt = _readDate(data['createdAt'])?.toLocal();
+    final rawStatus = data['status']?.toString() ?? 'Unknown';
+
+    final showFuture = showId.isEmpty
+        ? Future<ShowModel?>.value(null)
+        : ShowService(firestore: firestore).getShow(showId);
+
     return FutureBuilder<ShowModel?>(
-      future: showId.isEmpty ? Future.value(null) : ShowService().getShow(showId),
+      future: showFuture,
       builder: (context, showSnapshot) {
         final show = showSnapshot.data;
+        final slotFuture = showId.isEmpty || slotId.isEmpty
+            ? Future<DocumentSnapshot<Map<String, dynamic>>>.error(
+                StateError('Slot unavailable'),
+              )
+            : firestore
+                .collection(FirestoreCollections.shows)
+                .doc(showId)
+                .collection(FirestoreCollections.slots)
+                .doc(slotId)
+                .get();
+
         return Card(
           clipBehavior: Clip.antiAlias,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (show != null)
-              ShowImage(imageBase64: show.imageBase64, height: 150, width: double.infinity),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(show?.title ?? (showId.isEmpty ? 'Show' : 'Show details unavailable'),
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 6),
-                if (show != null) Text('Show date: ${show.showDate.toLocal().toString().split(' ')[0]}'),
-                FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                  future: slotId.isEmpty || showId.isEmpty
-                      ? Future.error('Slot unavailable')
-                      : FirebaseFirestore.instance.collection('shows').doc(showId)
-                          .collection('slots').doc(slotId).get(),
-                  builder: (context, slotSnapshot) {
-                    final label = slotSnapshot.data?.data()?['label']?.toString();
-                    final start = slotSnapshot.data?.data()?['startAt'];
-                    final time = start is Timestamp
-                        ? TimeOfDay.fromDateTime(start.toDate().toLocal()).format(context)
-                        : null;
-                    return Text('Slot: ${label ?? slotId}${time == null ? '' : ' · $time'}');
-                  },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (show != null)
+                ShowImage(
+                  imageBase64: show.imageBase64,
+                  height: 150,
+                  width: double.infinity,
                 ),
-                const SizedBox(height: 6),
-                Text('Seats: ${seats.join(', ')}'),
-                Text('Status: ${status == BookingStatus.confirmed ? 'Confirmed' : status}'),
-                if (createdAt != null)
-                  Text('Booked: ${createdAt.year}-${createdAt.month.toString().padLeft(2, '0')}-${createdAt.day.toString().padLeft(2, '0')} ${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}'),
-              ]),
-            ),
-          ]),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      show?.title ??
+                          (showId.isEmpty
+                              ? 'Show'
+                              : 'Show details unavailable'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    if (show != null)
+                      Text(
+                        'Show date: '
+                        '${show.showDate.toLocal().toString().split(' ')[0]}',
+                      ),
+                    FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      future: slotFuture,
+                      builder: (context, slotSnapshot) {
+                        final slotData = slotSnapshot.data?.data();
+                        final label = slotData?['label']?.toString();
+                        final startAt = _readDate(slotData?['startAt']);
+                        final time = startAt == null
+                            ? null
+                            : TimeOfDay.fromDateTime(startAt.toLocal())
+                                .format(context);
+                        final slotStatus =
+                            slotData?['status']?.toString() ?? '';
+                        final displayStatus =
+                            _displayStatus(
+                              rawStatus: rawStatus,
+                              showStatus: show?.status,
+                              slotStatus: slotStatus,
+                              startAt: startAt,
+                            );
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Slot: ${label ?? slotId}'
+                              '${time == null ? '' : ' · $time'}',
+                            ),
+                            const SizedBox(height: 6),
+                            Text('Seats: ${seats.join(', ')}'),
+                            Text('Status: $displayStatus'),
+                          ],
+                        );
+                      },
+                    ),
+                    if (createdAt != null)
+                      Text(
+                        'Booked: ${createdAt.year}-'
+                        '${createdAt.month.toString().padLeft(2, '0')}-'
+                        '${createdAt.day.toString().padLeft(2, '0')} '
+                        '${createdAt.hour.toString().padLeft(2, '0')}:'
+                        '${createdAt.minute.toString().padLeft(2, '0')}',
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
+  }
+
+  String _displayStatus({
+    required String rawStatus,
+    required String? showStatus,
+    required String slotStatus,
+    required DateTime? startAt,
+  }) {
+    if (rawStatus == 'cancelled' ||
+        showStatus == ShowStatus.cancelled ||
+        slotStatus == SlotStatus.cancelled) {
+      return 'Cancelled';
+    }
+    if (startAt != null && !startAt.isAfter(DateTime.now())) {
+      return 'Expired';
+    }
+    if (rawStatus == BookingStatus.confirmed) return 'Confirmed';
+    return rawStatus;
   }
 }
