@@ -324,17 +324,12 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                   return const Center(child: Text('No shows available'));
                 }
                 final filteredShows = shows
-                    .where((show) =>
-                        show.status == ShowStatus.active &&
-                        ShowService.isShowCurrentOrUpcoming(show) &&
-                        ShowService.matchesSearch(show, _searchQuery))
+                    .where((show) => ShowService.matchesSearch(show, _searchQuery))
                     .toList(growable: false);
 
                 if (filteredShows.isEmpty) {
-                  return Center(
-                    child: Text(_searchQuery.trim().isEmpty
-                        ? 'No upcoming shows available'
-                        : 'No shows match your search'),
+                  return const Center(
+                    child: Text('No shows match your search'),
                   );
                 }
 
