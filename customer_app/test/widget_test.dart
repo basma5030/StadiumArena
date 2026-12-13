@@ -21,7 +21,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
     'title': 'Champions Cup Final',
     'description': 'Final match under the stadium lights.',
     'imageBase64': '',
-    'showDate': DateTime(2026, 12, 12),
+    'showDate': DateTime(2030, 12, 12),
     'status': ShowStatus.active,
     'titleLowercase': 'champions cup final',
     'createdAt': DateTime(2026, 12, 5),
@@ -33,7 +33,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
       .doc('slot-1')
       .set({
         'label': '4:00 PM',
-        'startAt': DateTime(2026, 12, 12, 16, 0),
+        'startAt': DateTime(2030, 12, 12, 16, 0),
         'totalSeats': StadiumLimits.totalSeats,
         'bookedSeats': [1, 2],
         'totalBooked': 2,
@@ -46,7 +46,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
       .doc('slot-2')
       .set({
         'label': '7:00 PM',
-        'startAt': DateTime(2026, 12, 12, 19, 0),
+        'startAt': DateTime(2030, 12, 12, 19, 0),
         'totalSeats': StadiumLimits.totalSeats,
         'bookedSeats': List<int>.generate(47, (i) => i + 1),
         'totalBooked': 47,
@@ -59,7 +59,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
       .doc('slot-3')
       .set({
         'label': '9:00 PM',
-        'startAt': DateTime(2026, 12, 12, 21, 0),
+        'startAt': DateTime(2030, 12, 12, 21, 0),
         'totalSeats': StadiumLimits.totalSeats,
         'bookedSeats': <int>[],
         'totalBooked': 0,
@@ -70,7 +70,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
     'title': 'City Derby Night',
     'description': 'Local rivals clash at Stadium Arena.',
     'imageBase64': '',
-    'showDate': DateTime(2026, 12, 15),
+    'showDate': DateTime(2030, 12, 15),
     'status': ShowStatus.active,
     'titleLowercase': 'city derby night',
     'createdAt': DateTime(2026, 12, 4),
@@ -80,7 +80,7 @@ Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
     'title': 'Cancelled Friendly',
     'description': 'Should not be shown to customers.',
     'imageBase64': '',
-    'showDate': DateTime(2026, 12, 20),
+    'showDate': DateTime(2030, 12, 20),
     'status': ShowStatus.cancelled,
     'titleLowercase': 'cancelled friendly',
     'createdAt': DateTime(2026, 12, 6),

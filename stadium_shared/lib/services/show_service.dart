@@ -77,16 +77,16 @@ class ShowService {
     final normalized = normalizeTitle(query);
     if (normalized.isEmpty) return const [];
 
+    // Firestore does not support substring matching natively. Fetch active
+    // titles, then apply the same case-insensitive contains rule as the UI.
     final snapshot = await _shows
         .where('status', isEqualTo: ShowStatus.active)
         .orderBy('titleLowercase')
-        .startAt([normalized])
-        .endAt(['$normalized'])
-        .limit(limit)
         .get();
 
     return _parseShows(snapshot.docs)
         .where((show) => matchesSearch(show, normalized))
+        .take(limit)
         .toList(growable: false);
   }
 
@@ -496,7 +496,7 @@ class ShowService {
     final normalized = normalizeTitle(query);
     if (normalized.isEmpty) return true;
     final title = show.titleLowercase ?? normalizeTitle(show.title);
-    return title.startsWith(normalized);
+    return title.contains(normalized);
   }
 
   /// Keep shows visible for the whole calendar day, then expire them.

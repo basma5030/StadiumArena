@@ -305,6 +305,9 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                 }
 
                 final shows = snapshot.data ?? const [];
+                if (shows.isEmpty) {
+                  return const Center(child: Text('No shows available'));
+                }
                 final upcomingShows = shows
                     .where(ShowService.isShowCurrentOrUpcoming)
                     .toList(growable: false);
