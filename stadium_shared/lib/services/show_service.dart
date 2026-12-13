@@ -85,7 +85,9 @@ class ShowService {
         .limit(limit)
         .get();
 
-    return _parseShows(snapshot.docs);
+    return _parseShows(snapshot.docs)
+        .where((show) => matchesSearch(show, normalized))
+        .toList(growable: false);
   }
 
   Future<ShowModel?> getShow(String showId) async {
@@ -488,6 +490,27 @@ class ShowService {
   // ---------------------------------------------------------------------------
 
   static String normalizeTitle(String title) => title.trim().toLowerCase();
+
+  /// Matches the prefix semantics used by [searchShows].
+  static bool matchesSearch(ShowModel show, String query) {
+    final normalized = normalizeTitle(query);
+    if (normalized.isEmpty) return true;
+    final title = show.titleLowercase ?? normalizeTitle(show.title);
+    return title.startsWith(normalized);
+  }
+
+  /// Keep shows visible for the whole calendar day, then expire them.
+  static bool isShowCurrentOrUpcoming(ShowModel show, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final showDay = show.showDate.toLocal();
+    final today = DateTime(current.year, current.month, current.day);
+    final date = DateTime(showDay.year, showDay.month, showDay.day);
+    return !date.isBefore(today);
+  }
+
+  /// A slot is upcoming only until its scheduled start instant.
+  static bool isSlotUpcoming(SlotModel slot, {DateTime? now}) =>
+      slot.startAt.isAfter(now ?? DateTime.now());
 
   static DateTime dateOnly(DateTime date) =>
       DateTime(date.year, date.month, date.day);

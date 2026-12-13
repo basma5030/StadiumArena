@@ -365,9 +365,9 @@ test("24 - Slots query for an inactive show is denied", async () => {
 // Member 2 — Vendor writes on shows/slots WITHOUT Auth (shape validation only)
 // ---------------------------------------------------------------------------
 
-const SHOW_DAY = Timestamp.fromDate(new Date("2026-12-12T00:00:00Z"));
+const SHOW_DAY = Timestamp.fromDate(new Date("2030-12-12T00:00:00Z"));
 const at = (hour) =>
-  Timestamp.fromDate(new Date(`2026-12-12T${String(hour).padStart(2, "0")}:00:00Z`));
+  Timestamp.fromDate(new Date(`2030-12-12T${String(hour).padStart(2, "0")}:00:00Z`));
 const TINY_IMAGE = "aGVsbG8=";
 
 function vendorDb() {
@@ -637,6 +637,16 @@ test("44 - Signed-in customer can book seats (booking + slot together)", async (
   await assertSucceeds(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-ok", slotId: "slot-1", bookingId: "bk-44",
     seats: [3, 4], before: [],
+  }));
+});
+
+test("44A - Booking after the slot start time is rejected", async () => {
+  await seedShow("b-expired", {
+    "slot-1": { startAt: Timestamp.fromDate(new Date("2020-12-12T10:00:00Z")) },
+  });
+  await assertFails(bookBatch(customerDb("alice"), {
+    uid: "alice", showId: "b-expired", slotId: "slot-1", bookingId: "bk-44a",
+    seats: [3], before: [],
   }));
 });
 

@@ -20,9 +20,11 @@ import 'booking_exceptions.dart';
 /// The vendor never calls this service and never reads `bookings`.
 class BookingService {
   final FirebaseFirestore _firestore;
+  final DateTime Function() _clock;
 
-  BookingService({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+  BookingService({FirebaseFirestore? firestore, DateTime Function()? clock})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _clock = clock ?? DateTime.now;
 
   CollectionReference<Map<String, dynamic>> get _bookings =>
       _firestore.collection(FirestoreCollections.bookings);
@@ -126,6 +128,13 @@ class BookingService {
         );
       }
       final slot = SlotModel.fromFirestore(slotSnapshot);
+
+      if (!slot.startAt.isAfter(_clock())) {
+        throw const BookingException(
+          BookingError.slotExpired,
+          'This time slot has already started. Booking is closed.',
+        );
+      }
 
       if (slot.status == SlotStatus.cancelled) {
         throw const BookingException(

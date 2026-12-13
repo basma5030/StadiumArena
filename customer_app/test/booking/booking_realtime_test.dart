@@ -14,7 +14,7 @@ void main() {
       'title': 'Match',
       'description': 'd',
       'imageBase64': '',
-      'showDate': DateTime(2026, 12, 12),
+      'showDate': DateTime(2030, 12, 12),
       'status': ShowStatus.active,
       'createdAt': DateTime(2026, 12, 1),
       'titleLowercase': 'match',
@@ -22,7 +22,7 @@ void main() {
     });
     await firestore.doc('shows/show-1/slots/slot-1').set({
       'label': 'Evening',
-      'startAt': DateTime(2026, 12, 12, 18),
+      'startAt': DateTime(2030, 12, 12, 18),
       'totalSeats': 47,
       'bookedSeats': <int>[],
       'totalBooked': 0,

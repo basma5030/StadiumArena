@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -151,7 +153,27 @@ Route<dynamic>? onGenerateCustomerRoute(RouteSettings settings) {
   }
 }
 
+Future<void> _markCustomerNotificationRead(
+  Map<String, dynamic> data,
+) async {
+  final notificationId = data['notificationId']?.toString() ?? '';
+  final userId = FirebaseAuth.instance.currentUser?.uid;
+  if (notificationId.isEmpty || userId == null) return;
+
+  try {
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(userId)
+        .collection('notifications')
+        .doc(notificationId)
+        .update({'isRead': true});
+  } catch (error) {
+    debugPrint('Could not mark customer notification as read: $error');
+  }
+}
+
 void _openCustomerNotification(Map<String, dynamic> data) {
+  unawaited(_markCustomerNotificationRead(data));
   final navigator = customerNavigatorKey.currentState;
   if (navigator == null) return;
   final route = data['route']?.toString() ?? '';

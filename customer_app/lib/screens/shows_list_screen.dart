@@ -39,6 +39,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
   late final Stream<List<ShowModel>> _showsStream;
   final TextEditingController _searchController = TextEditingController();
   StreamSubscription<User?>? _authSubscription;
+  Timer? _expiryRefreshTimer;
   User? _currentUser;
   bool _signingOut = false;
   String _searchQuery = '';
@@ -48,6 +49,10 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     super.initState();
     _service = widget.showService ?? ShowService();
     _showsStream = _service.watchActiveShows();
+    _expiryRefreshTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) { if (mounted) setState(() {}); },
+    );
     _currentUser = widget.authService?.currentUser;
     if (_currentUser != null) {
       context.read<NotificationCubit>().watchNotifications(_currentUser!.uid);
@@ -64,6 +69,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _expiryRefreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }

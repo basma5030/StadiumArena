@@ -20,6 +20,7 @@ enum BookingError {
   showNotActive,
   slotNotFound,
   slotCancelled,
+  slotExpired,
   slotFull,
   bookingIdConflict,
 }

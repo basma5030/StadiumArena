@@ -19,7 +19,7 @@ void main() {
       'title': 'Match',
       'description': 'd',
       'imageBase64': '',
-      'showDate': DateTime(2026, 12, 12),
+      'showDate': DateTime(2030, 12, 12),
       'status': showStatus,
       'createdAt': DateTime(2026, 12, 1),
       'titleLowercase': 'match',
@@ -27,7 +27,7 @@ void main() {
     });
     await firestore.doc('shows/show-1/slots/slot-1').set({
       'label': 'Evening',
-      'startAt': DateTime(2026, 12, 12, 18),
+      'startAt': DateTime(2030, 12, 12, 18),
       'totalSeats': 47,
       'bookedSeats': booked,
       'totalBooked': booked.length,
@@ -56,6 +56,21 @@ void main() {
   setUp(() {
     firestore = FakeFirebaseFirestore();
     service = BookingService(firestore: firestore);
+  });
+
+  test('rejects booking once the slot start time has passed', () async {
+    await seed();
+    final expiredService = BookingService(
+      firestore: firestore,
+      clock: () => DateTime(2030, 12, 12, 18),
+    );
+    await expectLater(
+      expiredService.bookSeats(
+        showId: 'show-1', slotId: 'slot-1', userId: 'alice', seats: [5],
+      ),
+      throwsBookingError(BookingError.slotExpired),
+    );
+    expect(await bookingCount(), 0);
   });
 
   test('books one seat and updates the slot atomically', () async {

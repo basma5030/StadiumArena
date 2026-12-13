@@ -50,6 +50,7 @@ class BookingController extends ChangeNotifier {
 
   bool get isBookable =>
       _slot != null &&
+      ShowService.isSlotUpcoming(_slot!) &&
       _slot!.status != SlotStatus.cancelled &&
       _slot!.totalBooked < StadiumLimits.totalSeats;
 

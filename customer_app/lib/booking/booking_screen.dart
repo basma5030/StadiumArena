@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,8 +42,24 @@ class BookingScreen extends StatefulWidget {
 }
 
 class _BookingScreenState extends State<BookingScreen> {
+  Timer? _expiryRefreshTimer;
   bool _signingIn = false;
   String? _authError;
+
+  @override
+  void initState() {
+    super.initState();
+    _expiryRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) { if (mounted) setState(() {}); },
+    );
+  }
+
+  @override
+  void dispose() {
+    _expiryRefreshTimer?.cancel();
+    super.dispose();
+  }
 
   FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
 

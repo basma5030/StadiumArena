@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:stadium_shared/stadium_shared.dart';
 
@@ -23,12 +25,23 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
   late ShowService _service;
   late Future<ShowModel?> _showFuture;
   late Stream<List<SlotModel>> _slotsStream;
+  Timer? _expiryRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     _service = widget.showService ?? ShowService();
     _load();
+    _expiryRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) { if (mounted) setState(() {}); },
+    );
+  }
+
+  @override
+  void dispose() {
+    _expiryRefreshTimer?.cancel();
+    super.dispose();
   }
 
   @override

@@ -238,6 +238,7 @@ service cloud.firestore {
           'bookedSeats', 'totalBooked', 'status', 'updatedAt', 'lastBookingId'
         ])
         && r.status != 'cancelled'
+        && r.startAt > request.time
         && get(showPath(showId)).data.status == 'active'
         && d.bookedSeats.toSet().size() == d.bookedSeats.size()
         && d.bookedSeats.hasOnly(allSeats())
@@ -274,6 +275,7 @@ service cloud.firestore {
         && d.createdAt == request.time
         && get(showPath(d.showId)).data.status == 'active'
         && before.status != 'cancelled'
+        && before.startAt > request.time
         && !before.bookedSeats.hasAny(d.seats)
         // The slot gains exactly these seats in the same transaction.
         && after.bookedSeats.toSet()
