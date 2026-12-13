@@ -27,7 +27,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     );
     if (showId == null || !context.mounted) return;
 
-    // Go straight to the new show so the vendor can add its slots.
+    // Open the new show so the vendor can review it or add more slots.
     await Navigator.of(context).pushNamed<void>(
       VendorRoutes.showDetails,
       arguments: VendorShowDetailsRouteArgs(showId: showId),
@@ -138,10 +138,22 @@ class _ShowsList extends StatelessWidget {
               '${formatDate(context, show.showDate)}  ·  '
               '${show.slotCount}/${StadiumLimits.maxSlotsPerShow} slots',
             ),
-            trailing: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Chip(visualDensity: VisualDensity.compact, label: Text(_isExpired(show) ? 'Expired' : (_isOpen(show) ? 'Open' : 'Closed'))),
-              const Icon(Icons.chevron_right),
-            ]),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: EdgeInsets.zero,
+                  label: Text(
+                    _isExpired(show)
+                        ? 'Expired'
+                        : (_isOpen(show) ? 'Open' : 'Closed'),
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
             onTap: () => Navigator.of(context).pushNamed<void>(
               VendorRoutes.showDetails,
               arguments: VendorShowDetailsRouteArgs(showId: show.id),
