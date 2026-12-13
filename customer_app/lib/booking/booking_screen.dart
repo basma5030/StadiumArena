@@ -340,6 +340,7 @@ class _SeatsView extends StatelessWidget {
               final ownSeats = <int>{};
               for (final doc in snapshot.data?.docs ?? const []) {
                 final data = doc.data();
+                if (data['status'] != BookingStatus.confirmed) continue;
                 if (data['showId'] != controller.showId || data['slotId'] != controller.slotId) continue;
                 final seats = data['seats'];
                 if (seats is List) {
