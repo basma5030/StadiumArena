@@ -36,7 +36,7 @@ class ShowsController extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    _subscription = _service.watchActiveShows().listen(
+    _subscription = _service.watchVendorShows().listen(
       (shows) {
         _shows = shows;
         _status = LoadStatus.ready;
