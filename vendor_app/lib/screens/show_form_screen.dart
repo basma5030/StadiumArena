@@ -240,6 +240,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
                 ),
               ],
               const SizedBox(height: 16),
+              if (!_isEdit) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -289,6 +290,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
                 'You can add more slots after creating the show.',
                 style: theme.textTheme.bodySmall,
               ),
+              ],
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: busy ? null : _save,
