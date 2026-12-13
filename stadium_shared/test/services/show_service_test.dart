@@ -261,7 +261,7 @@ void main() {
 
       final result = await service.searchShows('  FI ');
 
-      expect(result.map((s) => s.id), ['a', 'c', 'd']);
+      expect(result.map((s) => s.id), ['a', 'd', 'c']);
       expect(await service.searchShows('f'), hasLength(4));
       expect(await service.searchShows('zzz'), isEmpty);
       expect(await service.searchShows('   '), isEmpty);

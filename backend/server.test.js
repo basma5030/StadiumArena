@@ -64,7 +64,7 @@ test("show update creates customer inbox entry and sends a device push", async (
     .set({ token: "test-device-token-that-is-long-enough" });
 
   await pollShowAndSlotChanges();
-  await db.collection("shows").doc("show-2").update({ description: "Updated details" });
+  await db.collection("shows").doc("show-2").update({ description: "Updated details", lastEditReason: "Venue access changed" });
   await pollShowAndSlotChanges();
 
   const inbox = await db.collection("users").doc("customer-2")
@@ -77,6 +77,38 @@ test("show update creates customer inbox entry and sends a device push", async (
   assert.equal(customerMessages.length, 1);
   assert.equal(customerMessages[0].data.type, "show_updated");
   assert.equal(customerMessages[0].notification.title, "Show updated");
+  assert.match(customerMessages[0].notification.body, /Reason: Venue access changed/);
+});
+
+test("changing only a show's image does not notify customers", async () => {
+  const showRef = db.collection("shows").doc("show-image-only");
+  await showRef.set({ title: "Image Match", description: "Same details", imageBase64: "original-image" });
+  await db.collection("bookings").doc("booking-image-only").set({
+    status: "confirmed", showId: "show-image-only", slotId: "slot-1",
+    seats: [1], userId: "customer-image-only",
+  });
+  await db.collection("users").doc("customer-image-only").collection("devices").doc("device")
+    .set({ token: "image-only-test-device-token-long-enough" });
+  await pollShowAndSlotChanges();
+  await showRef.update({ imageBase64: "replacement-image" });
+  await pollShowAndSlotChanges();
+  const inbox = await db.collection("users").doc("customer-image-only").collection("notifications").get();
+  const pushes = (await recordedMessages()).filter(m => m.token === "image-only-test-device-token-long-enough");
+  assert.equal(inbox.size, 0);
+  assert.equal(pushes.length, 0);
+});
+
+test("confirmed booking with no seats does not notify the Vendor", async () => {
+  await db.collection("shows").doc("show-empty-booking").set({ title: "Empty Match" });
+  await db.collection("shows").doc("show-empty-booking").collection("slots").doc("slot-1").set({ label: "6 PM" });
+  await db.collection("bookings").doc("booking-empty").set({
+    status: "confirmed", showId: "show-empty-booking", slotId: "slot-1",
+    seats: [], seatCount: 0, userId: "customer-empty",
+  });
+  await pollBookings();
+  const vendorMessages = (await recordedMessages()).filter(m => m.token === process.env.VENDOR_FCM_TOKEN);
+  assert.equal(vendorMessages.length, 0);
+  assert.equal((await db.collection("vendorNotificationEvents").get()).size, 0);
 });
 
 test("cancelled slot notifies only customers with a confirmed booking in that slot", async () => {

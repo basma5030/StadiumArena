@@ -48,7 +48,7 @@ service cloud.firestore {
         && d.keys().hasOnly([
           'title', 'description', 'imageBase64', 'showDate', 'status',
           'createdAt', 'updatedAt', 'titleLowercase', 'slotCount',
-          'imageUrl', 'imageStoragePath'
+          'imageUrl', 'imageStoragePath', 'lastEditReason'
         ])
         && d.title is string
         && d.title.trim().size() > 0
@@ -66,7 +66,9 @@ service cloud.firestore {
         && (!('slotCount' in d)
           || (d.slotCount is int && d.slotCount >= 0 && d.slotCount <= 5))
         && (!('imageUrl' in d) || d.imageUrl is string)
-        && (!('imageStoragePath' in d) || d.imageStoragePath is string);
+        && (!('imageStoragePath' in d) || d.imageStoragePath is string)
+        && (!('lastEditReason' in d)
+          || (d.lastEditReason is string && d.lastEditReason.size() <= 300));
     }
 
     function isValidSlotShape(d) {

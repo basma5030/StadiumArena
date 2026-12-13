@@ -258,6 +258,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Champions Cup Final'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Champions Cup Final'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('4:00 PM'));

@@ -131,7 +131,7 @@ async function buildVendorPayload(bookingId, booking) {
 
 async function deliverBooking(document) {
   const booking = document.data();
-  if (booking.status !== "confirmed" || !booking.showId || !booking.slotId) return;
+  if (booking.status !== "confirmed" || !booking.showId || !booking.slotId || bookedSeats(booking) <= 0) return;
   if (!VENDOR_FCM_TOKEN || VENDOR_FCM_TOKEN.length < 20) {
     console.error("Vendor FCM delivery is disabled: configure VENDOR_FCM_TOKEN for the trusted Vendor phone.");
     return;
@@ -246,6 +246,7 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
       transaction.create(stateRef, {
         hash: nextHash,
         transitionSequence: 0,
+        hashVersion: 2,
         pending: null,
         kind,
         showId,
@@ -257,6 +258,15 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
 
     const existingPending = snapshot.get("pending");
     if (existingPending && existingPending.eventId) return existingPending;
+
+    // Re-baseline once because older hashes included image bytes.
+    if (snapshot.get("hashVersion") !== 2) {
+      transaction.set(stateRef, {
+        hash: nextHash, hashVersion: 2, pending: null, kind, showId, showTitle,
+        updatedAt: Timestamp.now(),
+      }, { merge: true });
+      return null;
+    }
 
     if (snapshot.get("hash") === nextHash) {
       transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
@@ -318,6 +328,7 @@ async function finalizeTrackedChange(stateRef, pending) {
     if (!currentPending || currentPending.eventId !== pending.eventId) return;
     transaction.set(stateRef, {
       hash: pending.hash,
+      hashVersion: 2,
       transitionSequence: pending.sequence,
       pending: null,
       kind: pending.kind,
@@ -339,7 +350,6 @@ async function pollShowAndSlotChanges() {
       title: show.title || "",
       description: show.description || "",
       showDate: show.showDate || null,
-      imageBase64Hash: typeof show.imageBase64 === "string" ? stableHash(show.imageBase64) : "",
       status: show.status || "",
     };
     await processTrackedChange({
@@ -351,7 +361,10 @@ async function pollShowAndSlotChanges() {
       title: showState.status === "cancelled" ? "Show cancelled" : "Show updated",
       body: showState.status === "cancelled"
         ? showTitle + " has been cancelled by the vendor."
-        : showTitle + " has new details. Open the app to review the changes.",
+        : showTitle + " has new details. Open the app to review the changes." +
+          (typeof show.lastEditReason === "string" && show.lastEditReason.trim()
+            ? " Reason: " + show.lastEditReason.trim()
+            : ""),
       type: showState.status === "cancelled" ? "show_cancelled" : "show_updated",
     });
 

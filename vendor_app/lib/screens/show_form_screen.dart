@@ -27,6 +27,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _title;
   late final TextEditingController _description;
+  late final TextEditingController _editReason;
   DateTime? _showDate;
   String _imageBase64 = '';
   bool _processingImage = false;
@@ -42,6 +43,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
     final show = widget.existing;
     _title = TextEditingController(text: show?.title ?? '');
     _description = TextEditingController(text: show?.description ?? '');
+    _editReason = TextEditingController();
     _showDate = show?.showDate;
     _imageBase64 = show?.imageBase64 ?? '';
   }
@@ -50,6 +52,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _editReason.dispose();
     super.dispose();
   }
 
@@ -157,7 +160,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
     setState(() => _saving = true);
     try {
       if (_isEdit) {
-        await controller.updateShow(show);
+        await controller.updateShow(show, editReason: _editReason.text.trim());
       } else {
         final slots = <SlotModel>[
           for (var index = 0; index < _initialSlots.length; index++)
@@ -229,6 +232,21 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
                     : null,
               ),
               const SizedBox(height: 8),
+              if (_isEdit) ...[
+                TextFormField(
+                  controller: _editReason,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason for change (optional)',
+                    hintText: 'Tell customers why this show was updated',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                  minLines: 2,
+                  maxLines: 3,
+                  maxLength: 300,
+                ),
+                const SizedBox(height: 8),
+              ],
               ListTile(
                 shape: RoundedRectangleBorder(
                   side: BorderSide(color: theme.colorScheme.outline),
