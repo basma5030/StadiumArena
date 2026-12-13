@@ -37,6 +37,7 @@ void main() {
           slotId: 'slot-1',
           userId: userId,
           bookingService: service,
+          firestore: firestore,
         ),
       ),
     );
