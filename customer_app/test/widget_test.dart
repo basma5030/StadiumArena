@@ -183,6 +183,8 @@ void main() {
 
       expect(find.text('Champions Cup Final'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Champions Cup Final'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Champions Cup Final'));
       await tester.pumpAndSettle();
 
