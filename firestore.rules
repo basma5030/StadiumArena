@@ -303,9 +303,15 @@ service cloud.firestore {
       // Cancelled/completed shows remain readable so customers can see the
       // details and status of bookings they already made. Customer discovery
       // still queries only active shows.
+      // Cancelled shows are visible only to the unauthenticated Vendor app.
+      // Customers must not discover or directly read cancelled offers.
+      // The Vendor currently has no Auth, so Firestore cannot distinguish it
+      // from other unauthenticated clients (documented project limitation).
       allow get: if resource == null
-        || resource.data.status in ['active', 'cancelled', 'completed'];
-      allow list: if resource.data.status in ['active', 'cancelled', 'completed'];
+        || resource.data.status in ['active', 'completed']
+        || (request.auth == null && resource.data.status == 'cancelled');
+      allow list: if resource.data.status in ['active', 'completed']
+        || (request.auth == null && resource.data.status == 'cancelled');
 
       allow create: if request.auth == null
         && isValidShowData(request.resource.data)
@@ -332,7 +338,9 @@ service cloud.firestore {
       allow delete: if request.auth == null && allSlotsDeletedAfter(showId);
 
       match /slots/{slotId} {
-        allow read: if get(showPath(showId)).data.status in ['active', 'cancelled', 'completed'];
+        allow read: if get(showPath(showId)).data.status in ['active', 'completed']
+          || (request.auth == null
+            && get(showPath(showId)).data.status == 'cancelled');
 
         allow create: if request.auth == null
           && isAllowedSlotId(slotId)

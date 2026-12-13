@@ -131,9 +131,23 @@ test("01 - Anyone can read an active show", async () => {
   await assertSucceeds(getDoc(doc(db, "shows/active-test")));
 });
 
-test("02 - Anyone can read a cancelled show for existing booking details", async () => {
+test("02 - The unauthenticated Vendor can read a cancelled show", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
   await assertSucceeds(getDoc(doc(db, "shows/inactive-test")));
+});
+
+test("02A - An authenticated customer cannot read a cancelled show", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  await assertFails(getDoc(doc(db, "shows/inactive-test")));
+});
+
+test("02B - An authenticated customer cannot query cancelled shows", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  const cancelledShows = query(
+    collection(db, "shows"),
+    where("status", "==", "cancelled")
+  );
+  await assertFails(getDocs(cancelledShows));
 });
 
 test("03 - A show with missing required fields is rejected", async () => {
@@ -151,11 +165,26 @@ test("04 - Anyone can read slots of an active show", async () => {
   );
 });
 
-test("05 - Anyone can read slots of a cancelled show for existing bookings", async () => {
+test("05 - The unauthenticated Vendor can read slots of a cancelled show", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
   await assertSucceeds(
     getDoc(doc(db, "shows/inactive-test/slots/slot-b"))
   );
+});
+
+test("05A - An authenticated customer cannot read a cancelled show's slots", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  await assertFails(
+    getDoc(doc(db, "shows/inactive-test/slots/slot-b"))
+  );
+});
+
+test("05B - An authenticated customer cannot query cancelled show's slots", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  const cancelledSlots = query(
+    collection(db, "shows/inactive-test/slots")
+  );
+  await assertFails(getDocs(cancelledSlots));
 });
 
 test("06 - A customer can read their own profile", async () => {
