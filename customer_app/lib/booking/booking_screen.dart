@@ -318,13 +318,13 @@ class _SeatsView extends StatelessWidget {
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: FirebaseFirestore.instance.collection('bookings')
               .where('userId', isEqualTo: userId)
-              .where('showId', isEqualTo: controller.showId)
-              .where('slotId', isEqualTo: controller.slotId)
               .snapshots(),
           builder: (context, snapshot) {
             final ownSeats = <int>{};
             for (final doc in snapshot.data?.docs ?? const []) {
-              final seats = doc.data()['seats'];
+              final data = doc.data();
+              if (data['showId'] != controller.showId || data['slotId'] != controller.slotId) continue;
+              final seats = data['seats'];
               if (seats is List) {
                 ownSeats.addAll(seats.whereType<num>().map((value) => value.toInt()));
               }
