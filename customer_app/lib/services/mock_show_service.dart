@@ -170,7 +170,7 @@ class MockShowService implements ShowService {
   }
 
   @override
-  Future<void> updateShow(ShowModel show) async {
+  Future<void> updateShow(ShowModel show, {String editReason = ''}) async {
     _readOnly();
   }
 
