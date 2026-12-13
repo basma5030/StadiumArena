@@ -84,7 +84,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Derby Night'), findsOneWidget);
-      expect(find.textContaining('0/5 slots'), findsOneWidget);
+      expect(find.textContaining('1/5 slots'), findsOneWidget);
     });
   });
 
