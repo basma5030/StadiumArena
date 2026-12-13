@@ -71,8 +71,8 @@ class ShowService {
         .map((snapshot) => _parseShows(snapshot.docs));
   }
 
-  /// Active shows whose title starts with [query] (case-insensitive).
-  /// Uses the `status + titleLowercase` composite index.
+  /// Active shows whose title contains [query] (case-insensitive).
+  /// The same matching helper is used by the customer list UI.
   Future<List<ShowModel>> searchShows(String query, {int limit = 20}) async {
     final normalized = normalizeTitle(query);
     if (normalized.isEmpty) return const [];
@@ -491,7 +491,7 @@ class ShowService {
 
   static String normalizeTitle(String title) => title.trim().toLowerCase();
 
-  /// Matches the prefix semantics used by [searchShows].
+  /// Matches search queries consistently in the service and customer UI.
   static bool matchesSearch(ShowModel show, String query) {
     final normalized = normalizeTitle(query);
     if (normalized.isEmpty) return true;

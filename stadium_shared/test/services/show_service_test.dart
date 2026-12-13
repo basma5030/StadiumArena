@@ -183,7 +183,7 @@ void main() {
       expect(result.map((s) => s.id), ['ok']);
     });
 
-    test('searchShows matches a title prefix ignoring case and spaces',
+    test('searchShows matches title substrings ignoring case and spaces',
         () async {
       await addShow('a', 'Final Match');
       await addShow('b', 'Friendly Game');
@@ -192,7 +192,7 @@ void main() {
       final result = await service.searchShows('  FI ');
 
       expect(result.map((s) => s.id), ['a']);
-      expect(await service.searchShows('f'), hasLength(2));
+      expect(await service.searchShows('f'), hasLength(3));
       expect(await service.searchShows('zzz'), isEmpty);
       expect(await service.searchShows('   '), isEmpty);
     });
