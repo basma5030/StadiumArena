@@ -84,16 +84,28 @@ void main() {
       );
     });
 
-    test('creates a show without slots', () async {
-      await service.createShow(show: makeShow());
-      expect((await showData())['slotCount'], 0);
+    test('rejects creating a show without initial slots', () async {
+      await expectLater(
+        service.createShow(show: makeShow()),
+        throwsShowError(ShowServiceError.invalidData),
+      );
+      expect(
+        (await firestore.collection('shows').doc('show-1').get()).exists,
+        isFalse,
+      );
     });
 
     test('rejects an existing show ID instead of overwriting it', () async {
-      await service.createShow(show: makeShow(title: 'Original'));
+      await service.createShow(
+        show: makeShow(title: 'Original'),
+        slots: [makeSlot()],
+      );
 
       await expectLater(
-        service.createShow(show: makeShow(title: 'Overwrite')),
+        service.createShow(
+          show: makeShow(title: 'Overwrite'),
+          slots: [makeSlot()],
+        ),
         throwsShowError(ShowServiceError.alreadyExists),
       );
       expect((await showData())['title'], 'Original');
@@ -204,7 +216,7 @@ void main() {
     });
 
     test('removes legacy imageUrl field', () async {
-      await service.createShow(show: makeShow());
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
       await firestore.collection('shows').doc('show-1').update({
         'imageUrl': 'https://old',
       });
@@ -217,7 +229,7 @@ void main() {
 
   group('addSlot', () {
     test('rejects slot IDs outside the fixed five-ID range', () async {
-      await service.createShow(show: makeShow());
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
       await expectLater(
         service.addSlot(showId: 'show-1', slot: makeSlot(id: 'random-id')),
         throwsShowError(ShowServiceError.slotLimitReached),
@@ -225,12 +237,15 @@ void main() {
     });
 
     test('allocates the first free stable slot ID and reuses a deleted ID', () async {
-      await service.createShow(show: makeShow());
-      expect(await service.nextAvailableSlotId('show-1'), 'slot-1');
-      await service.addSlot(showId: 'show-1', slot: makeSlot(id: 'slot-1'));
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-2');
       await service.addSlot(
         showId: 'show-1',
         slot: makeSlot(id: 'slot-2', hour: 14),
+      );
+      await service.addSlot(
+        showId: 'show-1',
+        slot: makeSlot(id: 'slot-3', hour: 16),
       );
       expect(await service.nextAvailableSlotId('show-1'), 'slot-3');
       await service.deleteSlot(showId: 'show-1', slotId: 'slot-1');
@@ -271,12 +286,12 @@ void main() {
     });
 
     test('rejects a time outside the show day', () async {
-      await service.createShow(show: makeShow());
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
 
       await expectLater(
         service.addSlot(
           showId: 'show-1',
-          slot: makeSlot(day: DateTime(2026, 12, 11)),
+          slot: makeSlot(id: 'slot-2', day: DateTime(2026, 12, 11)),
         ),
         throwsShowError(ShowServiceError.slotOutsideShowDate),
       );
