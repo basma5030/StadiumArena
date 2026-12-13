@@ -11,6 +11,7 @@ abstract final class CustomerRoutes {
   static const showDetails = '/customer/show-details';
   static const booking = '/customer/booking';
   static const notifications = '/customer/notifications';
+  static const myBookings = '/customer/my-bookings';
   static const notificationDetails = '/customer/notification-details';
 }
 
