@@ -71,7 +71,7 @@ class MyBookingsScreen extends StatelessWidget {
 }
 
 class _BookingCard extends StatefulWidget {
-  const _BookingCard({super.key, required this.data, required this.firestore});
+  const _BookingCard({required this.data, required this.firestore});
 
   final Map<String, dynamic> data;
   final FirebaseFirestore firestore;
