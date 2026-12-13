@@ -230,6 +230,7 @@ class _BookingCardState extends State<_BookingCard> {
         slotStatus == SlotStatus.cancelled) {
       return 'Cancelled';
     }
+    if (showStatus == ShowStatus.completed) return 'Completed';
     if (startAt != null && !startAt.isAfter(DateTime.now())) {
       return 'Expired';
     }
