@@ -377,7 +377,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                                     'Date: ${show.showDate.toLocal().toString().split(' ')[0]}',
                                   ),
                                   const SizedBox(height: 4),
-                                  const Row(
+                                  Row(
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       Text(
@@ -390,7 +390,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                                       SizedBox(width: 6),
                                       Icon(
                                         Icons.arrow_forward,
-                                        color: Colors.blue,
+                                        color: Theme.of(context).colorScheme.primary,
                                         size: 18,
                                       ),
                                     ],
