@@ -75,6 +75,7 @@ class ShowService {
   /// Customer discovery must continue using [watchActiveShows].
   Stream<List<ShowModel>> watchVendorShows() {
     return _shows
+        .where('status', whereIn: ShowStatus.values)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) => _parseShows(snapshot.docs));
