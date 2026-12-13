@@ -13,6 +13,7 @@ import 'routes/app_routes.dart';
 import 'screens/customer_notification_details_screen.dart';
 import 'screens/customer_notifications_screen.dart';
 import 'screens/show_details_screen.dart';
+import 'screens/my_bookings_screen.dart';
 import 'screens/shows_list_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/sign_up_screen.dart';
@@ -127,6 +128,11 @@ Route<dynamic>? onGenerateCustomerRoute(RouteSettings settings) {
           auth: args.auth,
           authService: args.authService,
         ),
+      );
+    case CustomerRoutes.myBookings:
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MyBookingsScreen(),
       );
     case CustomerRoutes.notifications:
       final args = settings.arguments;
