@@ -120,7 +120,7 @@ class ShowService {
   // Shows
   // ---------------------------------------------------------------------------
 
-  /// Creates a new show (and optionally up to 5 initial slots) atomically.
+  /// Creates a new show with 1–5 initial slots atomically.
   ///
   /// Throws [ShowServiceException] with [ShowServiceError.alreadyExists] if a
   /// document with `show.id` exists — it is never overwritten.
@@ -132,6 +132,13 @@ class ShowService {
     _validateImage(show.imageBase64, required: true);
 
     final showDate = dateOnly(show.showDate);
+
+    if (slots.isEmpty) {
+      throw const ShowServiceException(
+        ShowServiceError.invalidData,
+        'Add at least one time slot before creating the show.',
+      );
+    }
 
     if (slots.length > StadiumLimits.maxSlotsPerShow) {
       throw const ShowServiceException(
