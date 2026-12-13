@@ -35,7 +35,8 @@ class SeatGrid extends StatelessWidget {
 
   static const Color availableColor = Colors.white;
   static const Color bookedColor = Color(0xFFBDBDBD);
-  static const Color selectedColor = Color(0xFF43A047);
+  static const Color selectedColor = Color(0xFFF3E7EB);
+  static const Color ownBookedColor = Color(0xFF2E7D32);
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +102,8 @@ class _SeatTile extends StatelessWidget {
       numberColor = Colors.black87;
     } else if (isSelected) {
       fill = SeatGrid.selectedColor;
-      chairColor = const Color(0xFF1B5E20);
-      numberColor = Colors.white;
+      chairColor = const Color(0xFF842B48);
+      numberColor = const Color(0xFF5A142B);
     } else {
       fill = SeatGrid.availableColor;
       chairColor = const Color(0xFF455A64);
