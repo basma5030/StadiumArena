@@ -29,7 +29,15 @@ after(async () => {
 test("first poll ignores legacy bookings and later notifies each new booking once", async () => {
   await db.collection("shows").doc("show-1").set({ title: "Final Match" });
   await db.collection("shows").doc("show-1").collection("slots").doc("slot-1")
-    .set({ label: "6 PM" });
+    .set({ label: "6 PM", totalSeats: 47 });
+  await db.collection("shows").doc("show-1").collection("slots").doc("slot-2")
+    .set({ label: "8 PM", totalSeats: 47 });
+
+  // A booking in another slot must not inflate this session's total.
+  await db.collection("bookings").doc("other-slot-booking").set({
+    status: "confirmed", showId: "show-1", slotId: "slot-2",
+    seats: [4, 5, 6, 7, 8], seatCount: 5, userId: "other-customer",
+  });
 
   // Existing/legacy bookings must not cause a notification on worker startup.
   await db.collection("bookings").doc("legacy-booking").set({
