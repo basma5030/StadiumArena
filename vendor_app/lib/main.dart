@@ -14,8 +14,8 @@ import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
 import 'routes/app_routes.dart';
 
-/// Enable FCM topic subscription and message listeners. Server-side delivery
-/// is provided by the separately hosted OAuth notification worker.
+/// Enable FCM registration and message listeners. Server-side delivery is
+/// provided by the separately hosted OAuth notification worker.
 const bool _enableFcmPush = bool.fromEnvironment(
   'ENABLE_FCM_PUSH',
   defaultValue: true,
