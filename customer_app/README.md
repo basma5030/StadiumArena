@@ -14,24 +14,21 @@ slots, and book seats. Customers must sign in before confirming a booking.
 
 ## Notification status
 
-**Server-triggered push notifications are currently disabled.** The trusted
-Firebase Cloud Functions source exists in the repository but has not been
-deployed to Firebase Live. The project is on the Firebase Spark plan, and no
-billing upgrade has been enabled.
+Customer inbox entries and push notifications for show/slot updates are
+created by the separately hosted trusted Node notification worker. It uses
+Firebase Admin credentials stored only as a private backend-host secret; no
+Cloud Functions deployment or Firebase Blaze upgrade is required.
 
-The Notifications screen therefore displays an availability notice. It may
-show previously saved inbox records, but new vendor edits, cancellations, or
-deletions will not create customer inbox entries or push notifications until
-the backend functions are deployed and push is enabled in the app build.
+The worker listens for show and slot changes, writes one persistent inbox
+entry per affected customer with a confirmed booking, and sends to that
+customer's registered device tokens. Image-only show edits and slot
+`available` / `full` transitions do not generate notifications. A show
+cancellation generates one show-level notification.
 
-After the trusted backend is deployed, opt in to FCM for a build with:
-
-```bash
-flutter run --dart-define=ENABLE_FCM_PUSH=true
-```
-
-Do not use this flag as evidence that server notifications are live before the
-Functions deployment is complete.
+Customer FCM registration remains tied to the signed-in customer's own
+`users/{uid}/devices/{deviceId}` document. Push delivery requires the worker
+to be running and connected to Firestore, plus valid device tokens and
+notification permissions. The in-app inbox remains the durable record.
 
 ## Run
 
