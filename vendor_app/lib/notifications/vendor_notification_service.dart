@@ -122,7 +122,7 @@ class VendorNotificationService extends ChangeNotifier {
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
     final registrationToken = await _messaging.getToken();
     if (registrationToken != null && registrationToken.isNotEmpty) {
-      await _registerVendorToken(registrationToken);
+      await _registerVendorToken(registrationToken, force: true);
     }
     _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen(
       (token) => _registerVendorToken(token),
@@ -185,23 +185,26 @@ class VendorNotificationService extends ChangeNotifier {
     _initialized = true;
   }
 
-  Future<void> _registerVendorToken(String token) async {
+  Future<void> _registerVendorToken(
+    String token, {
+    bool force = false,
+  }) async {
     if (token.length <= 20) return;
     final platform = defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
     try {
-      final reference = _firestore
-          .collection('vendorPushRegistration')
-          .doc('primary');
-      final current = await reference.get();
-      if (current.data()?['token'] == token &&
-          current.data()?['platform'] == platform) {
+      // Client reads are denied by Firestore rules. Use local state to avoid
+      // redundant token-refresh writes; always re-register once at app startup.
+      final preferences = await SharedPreferences.getInstance();
+      const registeredTokenKey = 'vendor_fcm_registered_token_v1';
+      if (!force && preferences.getString(registeredTokenKey) == token) {
         return;
       }
-      await reference.set({
+      await _firestore.collection('vendorPushRegistration').doc('primary').set({
         'token': token,
         'platform': platform,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      await preferences.setString(registeredTokenKey, token);
     } catch (error) {
       // Do not include the registration token in logs.
       debugPrint('Could not register Vendor push device: $error');
