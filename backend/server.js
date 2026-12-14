@@ -279,7 +279,7 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
     // Re-baseline once because older hashes included image bytes.
     if (snapshot.get("hashVersion") !== 3) {
       transaction.set(stateRef, {
-        hash: nextHash, hashVersion: 2, pending: null, kind, showId, showTitle,
+        hash: nextHash, hashVersion: 3, pending: null, kind, showId, showTitle,
         updatedAt: Timestamp.now(),
       }, { merge: true });
       return null;
@@ -349,7 +349,7 @@ async function finalizeTrackedChange(stateRef, pending) {
     if (!currentPending || currentPending.eventId !== pending.eventId) return;
     transaction.set(stateRef, {
       hash: pending.hash,
-      hashVersion: 2,
+      hashVersion: 3,
       transitionSequence: pending.sequence,
       pending: null,
       kind: pending.kind,
@@ -517,7 +517,7 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify({
       status: "ok",
       service: "stadium-arena-notification-backend",
-      pollIntervalMs: POLL_INTERVAL_MS,
+      listenerMode: "firestore-onSnapshot",
     }));
     return;
   }
