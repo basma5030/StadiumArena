@@ -115,12 +115,10 @@ class VendorNotificationService extends ChangeNotifier {
     notifyListeners();
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
     final registrationToken = await _messaging.getToken();
-    if (registrationToken != null && registrationToken.isNotEmpty) {
-      debugPrint('VENDOR_FCM_TOKEN=$registrationToken');
-    }
+    // Never log the raw FCM registration token; it is a device credential.
     _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen((token) {
-      // Update the backend host secret whenever Firebase rotates this token.
-      debugPrint('VENDOR_FCM_TOKEN=$token');
+      // Token rotation is handled by the configured backend registration flow.
+      // Never log the raw FCM registration token; it is a device credential.
     });
 
     await _localNotifications.initialize(
