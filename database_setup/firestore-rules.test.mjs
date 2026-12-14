@@ -662,7 +662,10 @@ function customerDb(uid) {
 }
 
 // Same writes as BookingService.bookSeats, as one batch.
-function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = {} }) {
+function bookBatch(db, {
+  uid, showId, slotId, bookingId, seats, before,
+  slotStartAt = at(10), extra = {},
+}) {
   const booked = [...new Set([...before, ...seats])].sort((a, b) => a - b);
   const batch = writeBatch(db);
   batch.set(doc(db, `bookings/${bookingId}`), {
@@ -676,7 +679,7 @@ function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = 
     showTitle: "Seeded",
     showDate: SHOW_DAY,
     slotLabel: "Morning",
-    slotStartAt: at(10),
+    slotStartAt,
     ...extra,
   });
   batch.update(doc(db, `shows/${showId}/slots/${slotId}`), {
@@ -704,6 +707,7 @@ test("44A - Booking after the slot start time is rejected", async () => {
   await assertFails(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-expired", slotId: "slot-1", bookingId: "bk-44a",
     seats: [3], before: [],
+    slotStartAt: Timestamp.fromDate(new Date("2020-12-12T10:00:00Z")),
   }));
 });
 

@@ -130,7 +130,10 @@ class BookingService {
       final slot = SlotModel.fromFirestore(slotSnapshot);
       final showData = showSnapshot.data()!;
       final showTitle = showData['title'] as String;
-      final showDate = (showData['showDate'] as Timestamp).toDate();
+      final rawShowDate = showData['showDate'];
+      final showDate = rawShowDate is Timestamp
+          ? rawShowDate.toDate()
+          : rawShowDate as DateTime;
 
       if (!slot.startAt.isAfter(_clock())) {
         throw const BookingException(
