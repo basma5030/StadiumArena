@@ -120,6 +120,17 @@ class MockShowService implements ShowService {
   );
 
   @override
+  Stream<List<ShowModel>> watchVendorShows() => Stream.value(
+    _mockShows
+        .where((show) => const {
+          ShowStatus.active,
+          ShowStatus.cancelled,
+          ShowStatus.completed,
+        }.contains(show.status))
+        .toList(),
+  );
+
+  @override
   Future<List<ShowModel>> searchShows(String query, {int limit = 20}) async {
     final normalized = ShowService.normalizeTitle(query);
     if (normalized.isEmpty || limit <= 0) return const [];
@@ -159,7 +170,7 @@ class MockShowService implements ShowService {
   }
 
   @override
-  Future<void> updateShow(ShowModel show) async {
+  Future<void> updateShow(ShowModel show, {String editReason = ''}) async {
     _readOnly();
   }
 

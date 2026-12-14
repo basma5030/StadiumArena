@@ -9,6 +9,23 @@ class SlotFormResult {
   final DateTime startAt;
 }
 
+/// Moves a slot to [showDate] while preserving its selected time of day.
+SlotFormResult moveSlotFormResultToDate(
+  SlotFormResult slot,
+  DateTime showDate,
+) {
+  return SlotFormResult(
+    slot.label,
+    DateTime(
+      showDate.year,
+      showDate.month,
+      showDate.day,
+      slot.startAt.hour,
+      slot.startAt.minute,
+    ),
+  );
+}
+
 /// Asks for a slot label and a start time. The day is always the show day,
 /// so `startAt` can never fall outside `showDate`.
 ///

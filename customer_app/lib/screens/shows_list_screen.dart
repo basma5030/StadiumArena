@@ -163,6 +163,15 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     );
   }
 
+  String _showStatusLabel(ShowModel show) {
+    if (show.status == ShowStatus.cancelled) return 'Cancelled';
+    if (show.status == ShowStatus.completed ||
+        !ShowService.isShowCurrentOrUpcoming(show)) {
+      return 'Completed';
+    }
+    return 'Upcoming';
+  }
+
   Future<void> _signOut() async {
     final authService = widget.authService;
     if (authService == null || _signingOut) return;
@@ -225,7 +234,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
             ),
@@ -249,9 +258,15 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shows'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-        actions: [..._authActions(), _notificationsAction()],
+        backgroundColor: Colors.white,
+        foregroundColor: Theme.of(context).colorScheme.primary,
+        actions: [
+          if (_currentUser != null)
+            IconButton(tooltip: 'My Bookings',
+              onPressed: () => Navigator.of(context).pushNamed<void>(CustomerRoutes.myBookings),
+              icon: const Icon(Icons.confirmation_number_outlined)),
+          ..._authActions(), _notificationsAction(),
+        ],
       ),
       body: Column(
         children: [
@@ -308,14 +323,8 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                 if (shows.isEmpty) {
                   return const Center(child: Text('No shows available'));
                 }
-                final upcomingShows = shows
-                    .where(ShowService.isShowCurrentOrUpcoming)
-                    .toList(growable: false);
-                if (upcomingShows.isEmpty) {
-                  return const Center(child: Text('No upcoming shows available'));
-                }
-
-                final filteredShows = upcomingShows
+                final filteredShows = shows
+                    .where((show) => ShowService.isShowCurrentOrUpcoming(show))
                     .where((show) => ShowService.matchesSearch(show, _searchQuery))
                     .toList(growable: false);
 
@@ -370,21 +379,29 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                                   Text(
                                     'Date: ${show.showDate.toLocal().toString().split(' ')[0]}',
                                   ),
+                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Chip(
+                                      label: Text(_showStatusLabel(show)),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
                                   const SizedBox(height: 4),
-                                  const Row(
+                                  Row(
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       Text(
                                         'View Details',
                                         style: TextStyle(
-                                          color: Colors.blue,
+                                          color: Theme.of(context).colorScheme.primary,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                       SizedBox(width: 6),
                                       Icon(
                                         Icons.arrow_forward,
-                                        color: Colors.blue,
+                                        color: Theme.of(context).colorScheme.primary,
                                         size: 18,
                                       ),
                                     ],

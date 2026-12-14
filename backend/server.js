@@ -1,7 +1,7 @@
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { initializeApp, cert } = require("firebase-admin/app");
-const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 
 const PORT = Number(process.env.PORT || 8080);
@@ -80,11 +80,13 @@ async function claimNotification(eventRef) {
 
 async function buildVendorPayload(bookingId, booking) {
   const showRef = db.collection("shows").doc(String(booking.showId));
-  const [showSnapshot, slotSnapshot, slotsSnapshot, bookingsSnapshot] = await Promise.all([
+  const [showSnapshot, slotSnapshot, bookingsSnapshot] = await Promise.all([
     showRef.get(),
     showRef.collection("slots").doc(String(booking.slotId)).get(),
-    showRef.collection("slots").get(),
-    db.collection("bookings").where("showId", "==", booking.showId).get(),
+    db.collection("bookings")
+      .where("showId", "==", booking.showId)
+      .where("slotId", "==", booking.slotId)
+      .get(),
   ]);
 
   const showTitle = showSnapshot.exists ? showSnapshot.get("title") || "A show" : "A show";
@@ -95,7 +97,11 @@ async function buildVendorPayload(bookingId, booking) {
     const data = document.data();
     return sum + (data.status === "confirmed" ? bookedSeats(data) : 0);
   }, 0);
-  const totalSeats = slotsSnapshot.size * SEATS_PER_SLOT;
+  const totalSeats = slotSnapshot.exists &&
+    Number.isInteger(slotSnapshot.get("totalSeats")) &&
+    slotSnapshot.get("totalSeats") > 0
+    ? slotSnapshot.get("totalSeats")
+    : SEATS_PER_SLOT;
   const newSeats = bookedSeats(booking);
   const body = showTitle + " · " + slotLabel + ": " + newSeats +
     " new seat" + (newSeats === 1 ? "" : "s") +
@@ -131,7 +137,7 @@ async function buildVendorPayload(bookingId, booking) {
 
 async function deliverBooking(document) {
   const booking = document.data();
-  if (booking.status !== "confirmed" || !booking.showId || !booking.slotId) return;
+  if (booking.status !== "confirmed" || !booking.showId || !booking.slotId || bookedSeats(booking) <= 0) return;
   if (!VENDOR_FCM_TOKEN || VENDOR_FCM_TOKEN.length < 20) {
     console.error("Vendor FCM delivery is disabled: configure VENDOR_FCM_TOKEN for the trusted Vendor phone.");
     return;
@@ -246,6 +252,7 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
       transaction.create(stateRef, {
         hash: nextHash,
         transitionSequence: 0,
+        hashVersion: 2,
         pending: null,
         kind,
         showId,
@@ -257,6 +264,15 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
 
     const existingPending = snapshot.get("pending");
     if (existingPending && existingPending.eventId) return existingPending;
+
+    // Re-baseline once because older hashes included image bytes.
+    if (snapshot.get("hashVersion") !== 2) {
+      transaction.set(stateRef, {
+        hash: nextHash, hashVersion: 2, pending: null, kind, showId, showTitle,
+        updatedAt: Timestamp.now(),
+      }, { merge: true });
+      return null;
+    }
 
     if (snapshot.get("hash") === nextHash) {
       transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
@@ -318,6 +334,7 @@ async function finalizeTrackedChange(stateRef, pending) {
     if (!currentPending || currentPending.eventId !== pending.eventId) return;
     transaction.set(stateRef, {
       hash: pending.hash,
+      hashVersion: 2,
       transitionSequence: pending.sequence,
       pending: null,
       kind: pending.kind,
@@ -339,7 +356,6 @@ async function pollShowAndSlotChanges() {
       title: show.title || "",
       description: show.description || "",
       showDate: show.showDate || null,
-      imageBase64Hash: typeof show.imageBase64 === "string" ? stableHash(show.imageBase64) : "",
       status: show.status || "",
     };
     await processTrackedChange({
@@ -351,7 +367,10 @@ async function pollShowAndSlotChanges() {
       title: showState.status === "cancelled" ? "Show cancelled" : "Show updated",
       body: showState.status === "cancelled"
         ? showTitle + " has been cancelled by the vendor."
-        : showTitle + " has new details. Open the app to review the changes.",
+        : showTitle + " has new details. Open the app to review the changes." +
+          (typeof show.lastEditReason === "string" && show.lastEditReason.trim()
+            ? " Reason: " + show.lastEditReason.trim()
+            : ""),
       type: showState.status === "cancelled" ? "show_cancelled" : "show_updated",
     });
 
@@ -417,17 +436,56 @@ async function pollShowAndSlotChanges() {
   }
 }
 
+async function getVendorBookingBaseline() {
+  const baselineRef = db.collection("backendNotificationState")
+    .doc("vendor_booking_poll_baseline");
+
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(baselineRef);
+    const existingBaseline = snapshot.exists ? snapshot.get("initializedAt") : null;
+    if (existingBaseline && typeof existingBaseline.toMillis === "function") {
+      return existingBaseline;
+    }
+
+    // The first successful poll establishes a cutoff. Existing bookings,
+    // including legacy documents without createdAt, must never trigger a
+    // Vendor push merely because this worker was started for the first time.
+    transaction.set(baselineRef, {
+      kind: "vendor_booking_poll_baseline",
+      initializedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return null;
+  }).then(async (baseline) => {
+    if (baseline) return baseline;
+    // Read the resolved server timestamp after commit; never compare a
+    // Firestore serverTimestamp booking against the worker host's local clock.
+    const snapshot = await baselineRef.get();
+    const initializedAt = snapshot.get("initializedAt");
+    if (!initializedAt || typeof initializedAt.toMillis !== "function") {
+      throw new Error("Could not establish the Vendor booking notification baseline.");
+    }
+    return initializedAt;
+  });
+}
+
 async function pollBookings() {
   if (polling || shuttingDown) return;
   polling = true;
   try {
-    // This query uses the existing status field only. It deliberately avoids
-    // assuming a createdAt field name/format and catches up after host sleep.
+    // Establish the baseline before reading bookings. Only bookings committed
+    // after this timestamp are eligible for Vendor notifications. The client
+    // writes createdAt with FieldValue.serverTimestamp() in its booking
+    // transaction; legacy/missing timestamps fail closed and are ignored.
+    const baseline = await getVendorBookingBaseline();
     const snapshot = await db.collection("bookings")
       .where("status", "==", "confirmed")
       .get();
     for (const document of snapshot.docs) {
       if (shuttingDown) break;
+      const createdAt = document.get("createdAt");
+      if (!createdAt || typeof createdAt.toMillis !== "function" ||
+          createdAt.toMillis() <= baseline.toMillis()) continue;
       await deliverBooking(document);
     }
     if (!shuttingDown) await pollShowAndSlotChanges();

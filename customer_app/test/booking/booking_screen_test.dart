@@ -37,6 +37,7 @@ void main() {
           slotId: 'slot-1',
           userId: userId,
           bookingService: service,
+          firestore: firestore,
         ),
       ),
     );
@@ -108,6 +109,36 @@ void main() {
     expect(find.textContaining('Seat 9 was just booked'), findsOneWidget);
     expect(
       tester.widget<Material>(find.byKey(const ValueKey('seat-9'))).color,
+      SeatGrid.bookedColor,
+    );
+  });
+
+  testWidgets('only confirmed bookings are highlighted as the customer own seats', (tester) async {
+    await seed(booked: [4, 5]);
+    await firestore.collection('bookings').doc('confirmed-booking').set({
+      'userId': 'alice',
+      'showId': 'show-1',
+      'slotId': 'slot-1',
+      'seats': [4],
+      'seatCount': 1,
+      'status': BookingStatus.confirmed,
+    });
+    await firestore.collection('bookings').doc('non-confirmed-booking').set({
+      'userId': 'alice',
+      'showId': 'show-1',
+      'slotId': 'slot-1',
+      'seats': [5],
+      'seatCount': 1,
+      'status': 'cancelled',
+    });
+    await pumpScreen(tester);
+
+    expect(
+      tester.widget<Material>(find.byKey(const ValueKey('seat-4'))).color,
+      SeatGrid.ownBookedColor,
+    );
+    expect(
+      tester.widget<Material>(find.byKey(const ValueKey('seat-5'))).color,
       SeatGrid.bookedColor,
     );
   });

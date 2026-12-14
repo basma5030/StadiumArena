@@ -13,6 +13,7 @@ import 'routes/app_routes.dart';
 import 'screens/customer_notification_details_screen.dart';
 import 'screens/customer_notifications_screen.dart';
 import 'screens/show_details_screen.dart';
+import 'screens/my_bookings_screen.dart';
 import 'screens/shows_list_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/sign_up_screen.dart';
@@ -128,6 +129,11 @@ Route<dynamic>? onGenerateCustomerRoute(RouteSettings settings) {
           authService: args.authService,
         ),
       );
+    case CustomerRoutes.myBookings:
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const MyBookingsScreen(),
+      );
     case CustomerRoutes.notifications:
       final args = settings.arguments;
       if (args is! CustomerNotificationsRouteArgs) return null;
@@ -225,7 +231,14 @@ class MyApp extends StatelessWidget {
       navigatorKey: customerNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Stadium Arena',
-      theme: ThemeData(useMaterial3: true),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF842B48),
+          surface: Colors.white,
+        ),
+        scaffoldBackgroundColor: Colors.white,
+      ),
       onGenerateRoute: onGenerateCustomerRoute,
       home: ShowsListScreen(
         authService: AuthService(),

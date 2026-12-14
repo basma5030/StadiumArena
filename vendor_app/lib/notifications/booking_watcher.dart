@@ -18,12 +18,10 @@ import 'vendor_notification_service.dart';
 /// * A failed booking writes nothing, so it never notifies.
 class BookingWatcher {
   BookingWatcher({
-    required ShowService service,
-    required BookingNotifier notifier,
+    required this._service,
+    required this._notifier,
     BookingTotalsStore? store,
-  }) : _service = service,
-       _notifier = notifier,
-       _store = store ?? MemoryBookingTotalsStore();
+  }) : _store = store ?? MemoryBookingTotalsStore();
 
   final ShowService _service;
   final BookingNotifier _notifier;

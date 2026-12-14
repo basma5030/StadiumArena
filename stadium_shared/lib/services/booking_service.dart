@@ -128,6 +128,12 @@ class BookingService {
         );
       }
       final slot = SlotModel.fromFirestore(slotSnapshot);
+      final showData = showSnapshot.data()!;
+      final showTitle = showData['title'] as String;
+      final rawShowDate = showData['showDate'];
+      final showDate = rawShowDate is Timestamp
+          ? rawShowDate.toDate()
+          : rawShowDate as DateTime;
 
       if (!slot.startAt.isAfter(_clock())) {
         throw const BookingException(
@@ -168,6 +174,10 @@ class BookingService {
         'seatCount': requested.length,
         'status': BookingStatus.confirmed,
         'createdAt': FieldValue.serverTimestamp(),
+        'showTitle': showTitle,
+        'showDate': showData['showDate'],
+        'slotLabel': slot.label,
+        'slotStartAt': slotSnapshot.data()!['startAt'],
       });
 
       transaction.update(slotRef, {
@@ -190,6 +200,10 @@ class BookingService {
         seats: requested,
         seatCount: requested.length,
         status: BookingStatus.confirmed,
+        showTitle: showTitle,
+        showDate: showDate,
+        slotLabel: slot.label,
+        slotStartAt: slot.startAt,
       );
     });
   }

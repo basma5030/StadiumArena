@@ -36,7 +36,7 @@ class ShowsController extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    _subscription = _service.watchActiveShows().listen(
+    _subscription = _service.watchVendorShows().listen(
       (shows) {
         _shows = shows;
         _status = LoadStatus.ready;
@@ -55,9 +55,11 @@ class ShowsController extends ChangeNotifier {
 
   String newShowId() => _service.newShowId();
 
-  Future<void> createShow(ShowModel show) => _service.createShow(show: show);
+  Future<void> createShow(ShowModel show, {required List<SlotModel> slots}) =>
+      _service.createShow(show: show, slots: slots);
 
-  Future<void> updateShow(ShowModel show) => _service.updateShow(show);
+  Future<void> updateShow(ShowModel show, {String editReason = ''}) =>
+      _service.updateShow(show, editReason: editReason);
 
   Future<ShowDeletionResult> deleteShow(String showId) =>
       _service.deleteShow(showId);

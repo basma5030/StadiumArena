@@ -71,8 +71,8 @@ class _ShowDetailsScreenState extends State<ShowDetailsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Show Details'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: Theme.of(context).colorScheme.primary,
       ),
       body: FutureBuilder<ShowModel?>(
         future: _showFuture,

@@ -141,7 +141,7 @@ void main() {
   });
 
   testWidgets(
-    'ShowsListScreen displays active shows, filters search, and opens details',
+    'ShowsListScreen displays supported shows, filters search, and opens details',
     (tester) async {
       await _seedMockShows(firestore);
 
@@ -154,6 +154,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Champions Cup Final'), findsOneWidget);
+      // Cancelled shows stay readable in booking history, not customer discovery.
       expect(find.text('Cancelled Friendly'), findsNothing);
 
       await tester.scrollUntilVisible(
@@ -182,6 +183,8 @@ void main() {
 
       expect(find.text('Champions Cup Final'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Champions Cup Final'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Champions Cup Final'));
       await tester.pumpAndSettle();
 
@@ -258,6 +261,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Champions Cup Final'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Champions Cup Final'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('4:00 PM'));
@@ -323,7 +328,7 @@ void main() {
 
 
 
-  testWidgets('hides shows whose calendar date has passed', (tester) async {
+  testWidgets('hides shows whose calendar date has passed from customer discovery', (tester) async {
     final pastDate = DateTime.now().subtract(const Duration(days: 1));
     await firestore.collection('shows').doc('expired-show').set({
       'title': 'Expired Show',
@@ -341,7 +346,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Expired Show'), findsNothing);
-    expect(find.text('No upcoming shows available'), findsOneWidget);
+    expect(find.text('No shows match your search'), findsOneWidget);
   });
 
   testWidgets('hides slots whose start time has passed', (tester) async {

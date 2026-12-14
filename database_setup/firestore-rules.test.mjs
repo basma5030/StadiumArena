@@ -101,6 +101,10 @@ before(async () => {
       seats: [1],
       seatCount: 1,
       status: "confirmed",
+      showTitle: "Active Test Show",
+      showDate: new Date("2030-12-12T00:00:00Z"),
+      slotLabel: "Morning",
+      slotStartAt: new Date("2030-12-12T08:00:00Z"),
     });
 
     await setDoc(doc(db, "notifications/test-notification"), {
@@ -131,9 +135,23 @@ test("01 - Anyone can read an active show", async () => {
   await assertSucceeds(getDoc(doc(db, "shows/active-test")));
 });
 
-test("02 - Anyone cannot read an inactive show", async () => {
+test("02 - The unauthenticated Vendor can read a cancelled show", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
-  await assertFails(getDoc(doc(db, "shows/inactive-test")));
+  await assertSucceeds(getDoc(doc(db, "shows/inactive-test")));
+});
+
+test("02A - A signed-in customer can directly read a cancelled show for booking history", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  await assertSucceeds(getDoc(doc(db, "shows/inactive-test")));
+});
+
+test("02B - An authenticated customer cannot query cancelled shows", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  const cancelledShows = query(
+    collection(db, "shows"),
+    where("status", "==", "cancelled")
+  );
+  await assertFails(getDocs(cancelledShows));
 });
 
 test("03 - A show with missing required fields is rejected", async () => {
@@ -151,11 +169,26 @@ test("04 - Anyone can read slots of an active show", async () => {
   );
 });
 
-test("05 - Anyone cannot read slots of an inactive show", async () => {
+test("05 - The unauthenticated Vendor can read slots of a cancelled show", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
-  await assertFails(
+  await assertSucceeds(
     getDoc(doc(db, "shows/inactive-test/slots/slot-b"))
   );
+});
+
+test("05A - A signed-in customer can directly read a cancelled slot for booking history", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  await assertSucceeds(
+    getDoc(doc(db, "shows/inactive-test/slots/slot-b"))
+  );
+});
+
+test("05B - An authenticated customer cannot query cancelled show's slots", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+  const cancelledSlots = query(
+    collection(db, "shows/inactive-test/slots")
+  );
+  await assertFails(getDocs(cancelledSlots));
 });
 
 test("06 - A customer can read their own profile", async () => {
@@ -349,7 +382,7 @@ test("23 - Slots query ordered by startAt works for an active show", async () =>
   assert.equal(result.docs[1].id, "slot-c");
 });
 
-test("24 - Slots query for an inactive show is denied", async () => {
+test("24 - Slots query for a cancelled show remains readable", async () => {
   const db = testEnv.unauthenticatedContext().firestore();
 
   const slotsQuery = query(
@@ -357,7 +390,8 @@ test("24 - Slots query for an inactive show is denied", async () => {
     orderBy("startAt", "asc")
   );
 
-  await assertFails(getDocs(slotsQuery));
+  const result = await assertSucceeds(getDocs(slotsQuery));
+  assert.equal(result.size, 1);
 });
 
 
@@ -427,8 +461,27 @@ async function addSlotBatch(db, showId, slotId, slot) {
   return batch.commit();
 }
 
-test("25 - Vendor without Auth can create a valid show", async () => {
-  await assertSucceeds(setDoc(doc(vendorDb(), "shows/v-create"), validNewShow()));
+test("25 - Vendor without Auth can create a show with its first slot atomically", async () => {
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.set(doc(db, "shows/v-create"), validNewShow({ slotCount: 1 }));
+  batch.set(doc(db, "shows/v-create/slots/slot-1"), emptySlot());
+  await assertSucceeds(batch.commit());
+});
+
+test("25A - Vendor cannot create a show without an initial slot", async () => {
+  await assertFails(setDoc(
+    doc(vendorDb(), "shows/v-create-without-slot"),
+    validNewShow({ slotCount: 0 })
+  ));
+});
+
+test("25B - Vendor cannot create a show with a slotCount that does not match its slots", async () => {
+  const db = vendorDb();
+  const batch = writeBatch(db);
+  batch.set(doc(db, "shows/v-create-count-mismatch"), validNewShow({ slotCount: 2 }));
+  batch.set(doc(db, "shows/v-create-count-mismatch/slots/slot-1"), emptySlot());
+  await assertFails(batch.commit());
 });
 
 test("26 - Show with wrong titleLowercase is rejected", async () => {
@@ -609,7 +662,10 @@ function customerDb(uid) {
 }
 
 // Same writes as BookingService.bookSeats, as one batch.
-function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = {} }) {
+function bookBatch(db, {
+  uid, showId, slotId, bookingId, seats, before,
+  slotStartAt = at(10), extra = {},
+}) {
   const booked = [...new Set([...before, ...seats])].sort((a, b) => a - b);
   const batch = writeBatch(db);
   batch.set(doc(db, `bookings/${bookingId}`), {
@@ -620,6 +676,10 @@ function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = 
     seatCount: seats.length,
     status: "confirmed",
     createdAt: serverTimestamp(),
+    showTitle: "Seeded",
+    showDate: SHOW_DAY,
+    slotLabel: "Morning",
+    slotStartAt,
     ...extra,
   });
   batch.update(doc(db, `shows/${showId}/slots/${slotId}`), {
@@ -647,6 +707,7 @@ test("44A - Booking after the slot start time is rejected", async () => {
   await assertFails(bookBatch(customerDb("alice"), {
     uid: "alice", showId: "b-expired", slotId: "slot-1", bookingId: "bk-44a",
     seats: [3], before: [],
+    slotStartAt: Timestamp.fromDate(new Date("2020-12-12T10:00:00Z")),
   }));
 });
 
@@ -790,6 +851,8 @@ test("56 - Two customers booking the same seat at once: only one succeeds", asyn
       tx.set(doc(db, `bookings/${bookingId}`), {
         userId: uid, showId: "b-race", slotId: "slot-1", seats: [10],
         seatCount: 1, status: "confirmed", createdAt: serverTimestamp(),
+        showTitle: "Seeded", showDate: SHOW_DAY, slotLabel: "Morning",
+        slotStartAt: at(10),
       });
       tx.update(slotRef, {
         bookedSeats: booked, totalBooked: booked.length, status: "available",

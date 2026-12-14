@@ -9,6 +9,7 @@ import '../routes/app_routes.dart';
 import '../state/shows_controller.dart';
 import '../utils/ui_helpers.dart';
 import '../widgets/show_image.dart';
+import 'slot_form_dialog.dart';
 
 /// Add a new show ([existing] == null) or edit an existing one.
 ///
@@ -26,10 +27,12 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _title;
   late final TextEditingController _description;
+  late final TextEditingController _editReason;
   DateTime? _showDate;
   String _imageBase64 = '';
   bool _processingImage = false;
   bool _saving = false;
+  final List<SlotFormResult> _initialSlots = [];
   String? _imageError;
 
   bool get _isEdit => widget.existing != null;
@@ -40,6 +43,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
     final show = widget.existing;
     _title = TextEditingController(text: show?.title ?? '');
     _description = TextEditingController(text: show?.description ?? '');
+    _editReason = TextEditingController();
     _showDate = show?.showDate;
     _imageBase64 = show?.imageBase64 ?? '';
   }
@@ -48,6 +52,7 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _editReason.dispose();
     super.dispose();
   }
 
@@ -62,7 +67,20 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
       firstDate: initial.isBefore(today) ? initial : today,
       lastDate: DateTime(today.year + 3),
     );
-    if (picked != null) setState(() => _showDate = picked);
+    if (picked != null) {
+      setState(() {
+        _showDate = picked;
+        // Initial slots belong to the show day. If the vendor changes the
+        // date after adding slots, preserve each selected time and move it
+        // to the newly selected day before creation.
+        for (var index = 0; index < _initialSlots.length; index++) {
+          _initialSlots[index] = moveSlotFormResultToDate(
+            _initialSlots[index],
+            picked,
+          );
+        }
+      });
+    }
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -95,11 +113,32 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
     }
   }
 
+  Future<void> _addInitialSlot() async {
+    if (_showDate == null) {
+      showMessage(context, 'Choose the show date before adding slots.');
+      return;
+    }
+    if (_initialSlots.length >= StadiumLimits.maxSlotsPerShow) {
+      showMessage(context, 'Maximum of ${StadiumLimits.maxSlotsPerShow} slots reached.');
+      return;
+    }
+    final result = await showSlotFormDialog(context, showDate: _showDate!);
+    if (result != null && mounted) setState(() => _initialSlots.add(result));
+  }
+
+  Future<void> _removeInitialSlot(int index) async {
+    setState(() => _initialSlots.removeAt(index));
+  }
+
   Future<void> _save() async {
     final validForm = _formKey.currentState!.validate();
     setState(() {
       _imageError = _imageBase64.isEmpty ? 'Please choose an image.' : null;
     });
+    if (!_isEdit && _initialSlots.isEmpty) {
+      showMessage(context, 'Add at least one slot before creating the show.');
+      return;
+    }
     if (!validForm || _showDate == null || _imageBase64.isEmpty) {
       if (_showDate == null) showMessage(context, 'Please choose the show date.');
       return;
@@ -115,18 +154,26 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
       showDate: ShowService.dateOnly(_showDate!),
       status: base?.status ?? ShowStatus.active,
       createdAt: base?.createdAt,
-      slotCount: base?.slotCount ?? 0,
+      slotCount: base?.slotCount ?? _initialSlots.length,
     );
 
     setState(() => _saving = true);
     try {
       if (_isEdit) {
-        await controller.updateShow(show);
+        await controller.updateShow(show, editReason: _editReason.text.trim());
       } else {
-        await controller.createShow(show);
+        final slots = <SlotModel>[
+          for (var index = 0; index < _initialSlots.length; index++)
+            SlotModel.newEmpty(
+              id: StadiumLimits.slotIds[index],
+              label: _initialSlots[index].label,
+              startAt: _initialSlots[index].startAt,
+            ),
+        ];
+        await controller.createShow(show, slots: slots);
       }
       if (!mounted) return;
-      showMessage(context, _isEdit ? 'Show updated.' : 'Show created.');
+      showMessage(context, _isEdit ? 'Show updated.' : 'Show created with ${_initialSlots.length} slot(s).');
       Navigator.of(context).pop(show.id);
     } catch (error) {
       if (!mounted) return;
@@ -185,6 +232,21 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
                     : null,
               ),
               const SizedBox(height: 8),
+              if (_isEdit) ...[
+                TextFormField(
+                  controller: _editReason,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason for change (optional)',
+                    hintText: 'Tell customers why this show was updated',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                  minLines: 2,
+                  maxLines: 3,
+                  maxLength: 300,
+                ),
+                const SizedBox(height: 8),
+              ],
               ListTile(
                 shape: RoundedRectangleBorder(
                   side: BorderSide(color: theme.colorScheme.outline),
@@ -209,18 +271,56 @@ class _ShowFormScreenState extends State<ShowFormScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.event_seat),
-                  title: const Text(
-                    '${StadiumLimits.totalSeats} seats per slot (fixed)',
+              if (!_isEdit) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Time slots (${_initialSlots.length}/${StadiumLimits.maxSlotsPerShow})',
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
-                  subtitle: const Text(
-                    'Up to ${StadiumLimits.maxSlotsPerShow} slots per show. '
-                    'Add slots from the show page after saving.',
+                  TextButton.icon(
+                    onPressed: busy || _showDate == null ||
+                            _initialSlots.length >= StadiumLimits.maxSlotsPerShow
+                        ? null
+                        : _addInitialSlot,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add slot'),
                   ),
-                ),
+                ],
               ),
+              if (_initialSlots.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('Add at least one slot to create this show.'),
+                  ),
+                )
+              else
+                for (var index = 0; index < _initialSlots.length; index++)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.schedule),
+                      title: Text(_initialSlots[index].label),
+                      subtitle: Text(
+                        '${TimeOfDay.fromDateTime(_initialSlots[index].startAt).format(context)} · ${StadiumLimits.totalSeats} seats',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Remove slot',
+                        onPressed: busy ? null : () => _removeInitialSlot(index),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ),
+                  ),
+              const SizedBox(height: 8),
+              Text(
+                'Each slot has exactly ${StadiumLimits.totalSeats} seats. '
+                'You can add more slots after creating the show.',
+                style: theme.textTheme.bodySmall,
+              ),
+              ],
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: busy ? null : _save,

@@ -85,10 +85,12 @@ class _CustomerNotificationsScreenState
                     : const Icon(Icons.circle, size: 10, color: Colors.blue),
                 onTap: () async {
                   await context.read<NotificationCubit>().markRead(item.id);
-                  if (mounted) widget.onOpen({
+                  if (mounted) {
+                    widget.onOpen({
                     ...item.data,
                     'notificationId': item.id,
                   });
+                  }
                 },
               );
             },

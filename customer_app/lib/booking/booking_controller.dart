@@ -14,11 +14,11 @@ enum BookingLoadStatus { loading, ready, error }
 /// * submits the booking transaction once, with an idempotent booking ID.
 class BookingController extends ChangeNotifier {
   BookingController({
-    required BookingService service,
+    required this._service,
     required this.showId,
     required this.slotId,
     required this.userId,
-  }) : _service = service {
+  }) {
     _listen();
   }
 

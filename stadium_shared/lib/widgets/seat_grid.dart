@@ -13,6 +13,7 @@ class SeatGrid extends StatelessWidget {
     super.key,
     required this.bookedSeats,
     this.selectedSeats = const {},
+    this.ownBookedSeats = const {},
     this.onSeatTap,
     this.readOnly = false,
     this.enabled = true,
@@ -21,6 +22,8 @@ class SeatGrid extends StatelessWidget {
 
   final Iterable<int> bookedSeats;
   final Set<int> selectedSeats;
+  /// Seats already confirmed by the currently signed-in customer.
+  final Set<int> ownBookedSeats;
   final ValueChanged<int>? onSeatTap;
 
   /// Vendor view: shows seats only, no selection.
@@ -32,7 +35,8 @@ class SeatGrid extends StatelessWidget {
 
   static const Color availableColor = Colors.white;
   static const Color bookedColor = Color(0xFFBDBDBD);
-  static const Color selectedColor = Color(0xFF43A047);
+  static const Color selectedColor = Color(0xFFF3E7EB);
+  static const Color ownBookedColor = Color(0xFF2E7D32);
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +60,7 @@ class SeatGrid extends StatelessWidget {
         return _SeatTile(
           number: seat,
           isBooked: isBooked,
+          isOwnBooked: isBooked && ownBookedSeats.contains(seat),
           isSelected: selectedSeats.contains(seat),
           onTap:
               readOnly || !enabled || isBooked || onSeatTap == null
@@ -71,12 +76,14 @@ class _SeatTile extends StatelessWidget {
   const _SeatTile({
     required this.number,
     required this.isBooked,
+    required this.isOwnBooked,
     required this.isSelected,
     required this.onTap,
   });
 
   final int number;
   final bool isBooked;
+  final bool isOwnBooked;
   final bool isSelected;
   final VoidCallback? onTap;
 
@@ -85,23 +92,25 @@ class _SeatTile extends StatelessWidget {
     final Color fill;
     final Color chairColor;
     final Color numberColor;
-    if (isBooked) {
+    if (isOwnBooked) {
+      fill = SeatGrid.ownBookedColor;
+      chairColor = const Color(0xFF1B5E20);
+      numberColor = Colors.white;
+    } else if (isBooked) {
       fill = SeatGrid.bookedColor;
       chairColor = const Color(0xFF616161);
       numberColor = Colors.black87;
     } else if (isSelected) {
       fill = SeatGrid.selectedColor;
-      chairColor = const Color(0xFF1B5E20);
-      numberColor = Colors.white;
+      chairColor = const Color(0xFF842B48);
+      numberColor = const Color(0xFF5A142B);
     } else {
       fill = SeatGrid.availableColor;
       chairColor = const Color(0xFF455A64);
       numberColor = const Color(0xFF263238);
     }
 
-    final state = isBooked
-        ? 'booked'
-        : (isSelected ? 'selected' : 'available');
+    final state = isOwnBooked ? 'booked by you' : (isBooked ? 'unavailable' : (isSelected ? 'selected' : 'available'));
 
     return Semantics(
       label: 'Seat $number, $state',
@@ -194,6 +203,7 @@ class SeatLegend extends StatelessWidget {
         item(SeatGrid.availableColor, 'Available'),
         item(SeatGrid.bookedColor, 'Booked'),
         if (showSelected) item(SeatGrid.selectedColor, 'Selected'),
+        item(SeatGrid.ownBookedColor, 'Your booking'),
       ],
     );
   }

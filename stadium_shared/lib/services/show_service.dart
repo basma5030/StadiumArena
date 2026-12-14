@@ -61,8 +61,8 @@ class ShowService {
   // Reads
   // ---------------------------------------------------------------------------
 
-  /// Active shows, newest first. Documents that cannot be parsed are skipped
-  /// (and logged) instead of failing the whole stream.
+  /// Active shows available for customer discovery, newest first.
+  /// Cancelled/completed shows remain readable through [getShow] for booking history.
   Stream<List<ShowModel>> watchActiveShows() {
     return _shows
         .where('status', isEqualTo: ShowStatus.active)
@@ -71,20 +71,31 @@ class ShowService {
         .map((snapshot) => _parseShows(snapshot.docs));
   }
 
+  /// All shows for the Vendor dashboard, including cancelled/completed shows.
+  /// Customer discovery must continue using [watchActiveShows].
+  Stream<List<ShowModel>> watchVendorShows() {
+    return _shows
+        .where('status', whereIn: ShowStatus.values)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => _parseShows(snapshot.docs));
+  }
+
   /// Active shows whose title contains [query] (case-insensitive).
-  /// The same matching helper is used by the customer list UI.
+  /// Cancelled/completed shows are excluded from customer discovery.
   Future<List<ShowModel>> searchShows(String query, {int limit = 20}) async {
     final normalized = normalizeTitle(query);
     if (normalized.isEmpty) return const [];
 
     // Firestore does not support substring matching natively. Fetch active
-    // titles, then apply the same case-insensitive contains rule as the UI.
+    // shows only, then apply the same case-insensitive contains rule as the UI.
     final snapshot = await _shows
         .where('status', isEqualTo: ShowStatus.active)
         .orderBy('titleLowercase')
         .get();
 
     return _parseShows(snapshot.docs)
+        .where((show) => isShowCurrentOrUpcoming(show))
         .where((show) => matchesSearch(show, normalized))
         .take(limit)
         .toList(growable: false);
@@ -110,7 +121,7 @@ class ShowService {
   // Shows
   // ---------------------------------------------------------------------------
 
-  /// Creates a new show (and optionally up to 5 initial slots) atomically.
+  /// Creates a new show with 1–5 initial slots atomically.
   ///
   /// Throws [ShowServiceException] with [ShowServiceError.alreadyExists] if a
   /// document with `show.id` exists — it is never overwritten.
@@ -122,6 +133,13 @@ class ShowService {
     _validateImage(show.imageBase64, required: true);
 
     final showDate = dateOnly(show.showDate);
+
+    if (slots.isEmpty) {
+      throw const ShowServiceException(
+        ShowServiceError.invalidData,
+        'Add at least one time slot before creating the show.',
+      );
+    }
 
     if (slots.length > StadiumLimits.maxSlotsPerShow) {
       throw const ShowServiceException(
@@ -180,7 +198,7 @@ class ShowService {
   /// `createdAt`, `status`, `slotCount` and all booking data are never
   /// touched. When the date changes, every slot is moved to the new day at
   /// the same time of day; this is refused if any slot has booked seats.
-  Future<void> updateShow(ShowModel show) async {
+  Future<void> updateShow(ShowModel show, {String editReason = ''}) async {
     _validateShowFields(show);
     _validateImage(show.imageBase64, required: false);
 
@@ -227,6 +245,7 @@ class ShowService {
         'imageBase64': show.imageBase64,
         'showDate': Timestamp.fromDate(newDate),
         'titleLowercase': normalizeTitle(show.title),
+        'lastEditReason': editReason.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
 

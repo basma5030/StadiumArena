@@ -48,7 +48,7 @@ service cloud.firestore {
         && d.keys().hasOnly([
           'title', 'description', 'imageBase64', 'showDate', 'status',
           'createdAt', 'updatedAt', 'titleLowercase', 'slotCount',
-          'imageUrl', 'imageStoragePath'
+          'imageUrl', 'imageStoragePath', 'lastEditReason'
         ])
         && d.title is string
         && d.title.trim().size() > 0
@@ -66,7 +66,9 @@ service cloud.firestore {
         && (!('slotCount' in d)
           || (d.slotCount is int && d.slotCount >= 0 && d.slotCount <= 5))
         && (!('imageUrl' in d) || d.imageUrl is string)
-        && (!('imageStoragePath' in d) || d.imageStoragePath is string);
+        && (!('imageStoragePath' in d) || d.imageStoragePath is string)
+        && (!('lastEditReason' in d)
+          || (d.lastEditReason is string && d.lastEditReason.size() <= 300));
     }
 
     function isValidSlotShape(d) {
@@ -141,6 +143,18 @@ service cloud.firestore {
         + (slotDeleted(showId, 'slot-3') ? 1 : 0)
         + (slotDeleted(showId, 'slot-4') ? 1 : 0)
         + (slotDeleted(showId, 'slot-5') ? 1 : 0) == 1;
+    }
+
+    function initialShowSlotsMatchCount(showId, slotCount) {
+      let createdCount = (slotCreated(showId, 'slot-1') ? 1 : 0)
+        + (slotCreated(showId, 'slot-2') ? 1 : 0)
+        + (slotCreated(showId, 'slot-3') ? 1 : 0)
+        + (slotCreated(showId, 'slot-4') ? 1 : 0)
+        + (slotCreated(showId, 'slot-5') ? 1 : 0);
+      return slotCount is int
+        && slotCount >= 1
+        && slotCount <= 5
+        && createdCount == slotCount;
     }
 
     // The counter is metadata, not the security boundary. It may only move
@@ -260,11 +274,11 @@ service cloud.firestore {
       let after = getAfter(slotPath(d.showId, d.slotId)).data;
       return d.keys().hasAll([
           'userId', 'showId', 'slotId', 'seats', 'seatCount', 'status',
-          'createdAt'
+          'createdAt', 'showTitle', 'showDate', 'slotLabel', 'slotStartAt'
         ])
         && d.keys().hasOnly([
           'userId', 'showId', 'slotId', 'seats', 'seatCount', 'status',
-          'createdAt'
+          'createdAt', 'showTitle', 'showDate', 'slotLabel', 'slotStartAt'
         ])
         && d.userId == request.auth.uid
         && d.showId is string
@@ -273,6 +287,18 @@ service cloud.firestore {
         && d.seatCount == d.seats.size()
         && d.status == 'confirmed'
         && d.createdAt == request.time
+        && d.showTitle is string
+        && d.showTitle.size() > 0
+        && d.showTitle.size() <= 100
+        && d.showDate is timestamp
+        && d.slotLabel is string
+        && d.slotLabel.size() > 0
+        && d.slotLabel.size() <= 60
+        && d.slotStartAt is timestamp
+        && d.showTitle == get(showPath(d.showId)).data.title
+        && d.showDate == get(showPath(d.showId)).data.showDate
+        && d.slotLabel == before.label
+        && d.slotStartAt == before.startAt
         && get(showPath(d.showId)).data.status == 'active'
         && before.status != 'cancelled'
         && before.startAt > request.time
@@ -286,8 +312,18 @@ service cloud.firestore {
     match /shows/{showId} {
       // `resource == null` lets the vendor check that a new ID is free
       // (no data is exposed for a missing document).
-      allow get: if resource == null || resource.data.status == 'active';
-      allow list: if resource.data.status == 'active';
+      // Customer discovery/list queries cannot return cancelled offers.
+      // A signed-in customer may directly read a cancelled show by the ID
+      // stored in their booking, so My Bookings can display its live status.
+      // The unauthenticated Vendor can still get/list cancelled shows.
+      // Without Vendor Auth, Firestore cannot prove an anonymous request is
+      // from the Vendor app; this is a documented project limitation.
+      allow get: if resource == null
+        || resource.data.status in ['active', 'completed']
+        || (isSignedIn() && resource.data.status == 'cancelled')
+        || (request.auth == null && resource.data.status == 'cancelled');
+      allow list: if resource.data.status in ['active', 'completed']
+        || (request.auth == null && resource.data.status == 'cancelled');
 
       allow create: if request.auth == null
         && isValidShowData(request.resource.data)
@@ -295,7 +331,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.imageBase64 is string
         && request.resource.data.imageBase64.size() > 0
-        && request.resource.data.slotCount is int
+        && initialShowSlotsMatchCount(showId, request.resource.data.slotCount)
         && !('imageUrl' in request.resource.data)
         && !('imageStoragePath' in request.resource.data);
 
@@ -314,7 +350,15 @@ service cloud.firestore {
       allow delete: if request.auth == null && allSlotsDeletedAfter(showId);
 
       match /slots/{slotId} {
-        allow read: if get(showPath(showId)).data.status == 'active';
+        // Direct reads support a booking's known slot ID in My Bookings.
+        // Customer list queries still cannot enumerate cancelled slots.
+        allow get: if get(showPath(showId)).data.status in ['active', 'completed']
+          || (isSignedIn() && get(showPath(showId)).data.status == 'cancelled')
+          || (request.auth == null
+            && get(showPath(showId)).data.status == 'cancelled');
+        allow list: if get(showPath(showId)).data.status in ['active', 'completed']
+          || (request.auth == null
+            && get(showPath(showId)).data.status == 'cancelled');
 
         allow create: if request.auth == null
           && isAllowedSlotId(slotId)

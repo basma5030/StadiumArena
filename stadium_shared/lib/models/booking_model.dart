@@ -19,6 +19,12 @@ class BookingModel {
   final String status;
   final DateTime? createdAt;
 
+  /// Immutable display details captured when the booking is confirmed.
+  final String? showTitle;
+  final DateTime? showDate;
+  final String? slotLabel;
+  final DateTime? slotStartAt;
+
   const BookingModel({
     required this.id,
     required this.userId,
@@ -28,6 +34,10 @@ class BookingModel {
     required this.seatCount,
     required this.status,
     this.createdAt,
+    this.showTitle,
+    this.showDate,
+    this.slotLabel,
+    this.slotStartAt,
   });
 
   factory BookingModel.fromFirestore(
@@ -53,10 +63,18 @@ class BookingModel {
       seats: rawSeats.map((seat) => (seat as num).toInt()).toList(),
       seatCount: (data['seatCount'] as num?)?.toInt() ?? rawSeats.length,
       status: data['status'] as String? ?? '',
-      createdAt: createdAt is Timestamp
-          ? createdAt.toDate()
-          : (createdAt is DateTime ? createdAt : null),
+      createdAt: _readOptionalDate(createdAt),
+      showTitle: data['showTitle'] as String?,
+      showDate: _readOptionalDate(data['showDate']),
+      slotLabel: data['slotLabel'] as String?,
+      slotStartAt: _readOptionalDate(data['slotStartAt']),
     );
+  }
+
+  static DateTime? _readOptionalDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
   }
 
   Map<String, dynamic> toFirestore() {
@@ -68,6 +86,10 @@ class BookingModel {
       'seatCount': seatCount,
       'status': status,
       if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
+      if (showTitle != null) 'showTitle': showTitle,
+      if (showDate != null) 'showDate': Timestamp.fromDate(showDate!),
+      if (slotLabel != null) 'slotLabel': slotLabel,
+      if (slotStartAt != null) 'slotStartAt': Timestamp.fromDate(slotStartAt!),
     };
   }
 

@@ -84,16 +84,28 @@ void main() {
       );
     });
 
-    test('creates a show without slots', () async {
-      await service.createShow(show: makeShow());
-      expect((await showData())['slotCount'], 0);
+    test('rejects creating a show without initial slots', () async {
+      await expectLater(
+        service.createShow(show: makeShow()),
+        throwsShowError(ShowServiceError.invalidData),
+      );
+      expect(
+        (await firestore.collection('shows').doc('show-1').get()).exists,
+        isFalse,
+      );
     });
 
     test('rejects an existing show ID instead of overwriting it', () async {
-      await service.createShow(show: makeShow(title: 'Original'));
+      await service.createShow(
+        show: makeShow(title: 'Original'),
+        slots: [makeSlot()],
+      );
 
       await expectLater(
-        service.createShow(show: makeShow(title: 'Overwrite')),
+        service.createShow(
+          show: makeShow(title: 'Overwrite'),
+          slots: [makeSlot()],
+        ),
         throwsShowError(ShowServiceError.alreadyExists),
       );
       expect((await showData())['title'], 'Original');
@@ -184,6 +196,14 @@ void main() {
       expect(after['slotCount'], 1);
     });
 
+    test('stores and clears the optional edit reason', () async {
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
+      await service.updateShow(makeShow(title: 'Updated Match'), editReason: 'Venue access changed');
+      expect((await showData())['lastEditReason'], 'Venue access changed');
+      await service.updateShow(makeShow(title: 'Updated Again'));
+      expect((await showData())['lastEditReason'], '');
+    });
+
     test('moves slots to the new date when nothing is booked', () async {
       await service.createShow(show: makeShow(), slots: [makeSlot(hour: 15)]);
 
@@ -204,7 +224,7 @@ void main() {
     });
 
     test('removes legacy imageUrl field', () async {
-      await service.createShow(show: makeShow());
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
       await firestore.collection('shows').doc('show-1').update({
         'imageUrl': 'https://old',
       });
@@ -217,7 +237,7 @@ void main() {
 
   group('addSlot', () {
     test('rejects slot IDs outside the fixed five-ID range', () async {
-      await service.createShow(show: makeShow());
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
       await expectLater(
         service.addSlot(showId: 'show-1', slot: makeSlot(id: 'random-id')),
         throwsShowError(ShowServiceError.slotLimitReached),
@@ -225,14 +245,17 @@ void main() {
     });
 
     test('allocates the first free stable slot ID and reuses a deleted ID', () async {
-      await service.createShow(show: makeShow());
-      expect(await service.nextAvailableSlotId('show-1'), 'slot-1');
-      await service.addSlot(showId: 'show-1', slot: makeSlot(id: 'slot-1'));
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-2');
       await service.addSlot(
         showId: 'show-1',
         slot: makeSlot(id: 'slot-2', hour: 14),
       );
-      expect(await service.nextAvailableSlotId('show-1'), 'slot-3');
+      await service.addSlot(
+        showId: 'show-1',
+        slot: makeSlot(id: 'slot-3', hour: 16),
+      );
+      expect(await service.nextAvailableSlotId('show-1'), 'slot-4');
       await service.deleteSlot(showId: 'show-1', slotId: 'slot-1');
       expect(await service.nextAvailableSlotId('show-1'), 'slot-1');
     });
@@ -271,12 +294,12 @@ void main() {
     });
 
     test('rejects a time outside the show day', () async {
-      await service.createShow(show: makeShow());
+      await service.createShow(show: makeShow(), slots: [makeSlot()]);
 
       await expectLater(
         service.addSlot(
           showId: 'show-1',
-          slot: makeSlot(day: DateTime(2026, 12, 11)),
+          slot: makeSlot(id: 'slot-2', day: DateTime(2026, 12, 11)),
         ),
         throwsShowError(ShowServiceError.slotOutsideShowDate),
       );
@@ -423,6 +446,10 @@ void main() {
       );
       expect(slots.docs.first.data()['bookedSeats'], [1, 2]);
       expect(booking.exists, isTrue);
+      // Vendor history includes cancelled shows; customer discovery does not.
+      final vendorShows = await service.watchVendorShows().first;
+      expect(vendorShows, hasLength(1));
+      expect(vendorShows.single.status, ShowStatus.cancelled);
       expect(await service.watchActiveShows().first, isEmpty);
     });
   });

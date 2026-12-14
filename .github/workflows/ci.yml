@@ -50,6 +50,8 @@ jobs:
         package: [customer_app, vendor_app]
     steps:
       - uses: actions/checkout@v4
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.2'
@@ -60,7 +62,24 @@ jobs:
         run: flutter pub get
       - name: Build debug APK
         working-directory: ${{ matrix.package }}
-        run: flutter build apk --debug
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Android build attempt $attempt/3"
+            if flutter build apk --debug 2>&1 | tee build.log; then
+              exit 0
+            fi
+            if ! grep -Eq 'status code 429|Too Many Requests' build.log; then
+              echo "Build failed for a reason other than Maven Central rate limiting."
+              exit 1
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Maven Central rate-limited this build. Retrying in $delay seconds."
+              sleep "$delay"
+            fi
+          done
+          exit 1
 
   vendor-windows:
     name: Vendor Windows debug build
@@ -114,7 +133,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install backend dependencies
-        run: npm install --no-package-lock
+        run: npm ci
       - name: Syntax check
         run: node --check server.js
       - name: Install Firebase CLI
