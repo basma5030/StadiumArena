@@ -219,13 +219,14 @@ void main() {
   group('ShowService robustness and search', () {
     Future<void> addShow(String id, String title, {
       DateTime? createdAt,
+      DateTime? showDate,
       String status = ShowStatus.active,
     }) {
       return firestore.collection('shows').doc(id).set({
         'title': title,
         'description': 'd',
         'imageBase64': '',
-        'showDate': DateTime(2026, 12, 12),
+        'showDate': showDate ?? DateTime(2030, 12, 12),
         'status': status,
         'createdAt': createdAt ?? DateTime(2026, 12, 1),
         'titleLowercase': title.trim().toLowerCase(),
@@ -277,6 +278,11 @@ void main() {
       await addShow('b', 'Friendly Game');
       await addShow('c', 'Semi Final');
       await addShow('d', 'Final Old Match', status: ShowStatus.completed);
+      await addShow(
+        'expired',
+        'Final Past Match',
+        showDate: DateTime(2020, 12, 12),
+      );
 
       final result = await service.searchShows('  FI ');
 
