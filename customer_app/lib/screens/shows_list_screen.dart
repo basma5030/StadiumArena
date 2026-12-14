@@ -324,6 +324,7 @@ class _ShowsListScreenState extends State<ShowsListScreen> {
                   return const Center(child: Text('No shows available'));
                 }
                 final filteredShows = shows
+                    .where((show) => ShowService.isShowCurrentOrUpcoming(show))
                     .where((show) => ShowService.matchesSearch(show, _searchQuery))
                     .toList(growable: false);
 

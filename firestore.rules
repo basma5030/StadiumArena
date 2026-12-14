@@ -274,11 +274,11 @@ service cloud.firestore {
       let after = getAfter(slotPath(d.showId, d.slotId)).data;
       return d.keys().hasAll([
           'userId', 'showId', 'slotId', 'seats', 'seatCount', 'status',
-          'createdAt'
+          'createdAt', 'showTitle', 'showDate', 'slotLabel', 'slotStartAt'
         ])
         && d.keys().hasOnly([
           'userId', 'showId', 'slotId', 'seats', 'seatCount', 'status',
-          'createdAt'
+          'createdAt', 'showTitle', 'showDate', 'slotLabel', 'slotStartAt'
         ])
         && d.userId == request.auth.uid
         && d.showId is string
@@ -287,6 +287,18 @@ service cloud.firestore {
         && d.seatCount == d.seats.size()
         && d.status == 'confirmed'
         && d.createdAt == request.time
+        && d.showTitle is string
+        && d.showTitle.size() > 0
+        && d.showTitle.size() <= 100
+        && d.showDate is timestamp
+        && d.slotLabel is string
+        && d.slotLabel.size() > 0
+        && d.slotLabel.size() <= 60
+        && d.slotStartAt is timestamp
+        && d.showTitle == get(showPath(d.showId)).data.title
+        && d.showDate == get(showPath(d.showId)).data.showDate
+        && d.slotLabel == before.label
+        && d.slotStartAt == before.startAt
         && get(showPath(d.showId)).data.status == 'active'
         && before.status != 'cancelled'
         && before.startAt > request.time
@@ -300,15 +312,15 @@ service cloud.firestore {
     match /shows/{showId} {
       // `resource == null` lets the vendor check that a new ID is free
       // (no data is exposed for a missing document).
-      // Cancelled/completed shows remain readable so customers can see the
-      // details and status of bookings they already made. Customer discovery
-      // still queries only active shows.
-      // Cancelled shows are visible only to the unauthenticated Vendor app.
-      // Customers must not discover or directly read cancelled offers.
-      // The Vendor currently has no Auth, so Firestore cannot distinguish it
-      // from other unauthenticated clients (documented project limitation).
+      // Customer discovery/list queries cannot return cancelled offers.
+      // A signed-in customer may directly read a cancelled show by the ID
+      // stored in their booking, so My Bookings can display its live status.
+      // The unauthenticated Vendor can still get/list cancelled shows.
+      // Without Vendor Auth, Firestore cannot prove an anonymous request is
+      // from the Vendor app; this is a documented project limitation.
       allow get: if resource == null
         || resource.data.status in ['active', 'completed']
+        || (isSignedIn() && resource.data.status == 'cancelled')
         || (request.auth == null && resource.data.status == 'cancelled');
       allow list: if resource.data.status in ['active', 'completed']
         || (request.auth == null && resource.data.status == 'cancelled');
@@ -338,7 +350,13 @@ service cloud.firestore {
       allow delete: if request.auth == null && allSlotsDeletedAfter(showId);
 
       match /slots/{slotId} {
-        allow read: if get(showPath(showId)).data.status in ['active', 'completed']
+        // Direct reads support a booking's known slot ID in My Bookings.
+        // Customer list queries still cannot enumerate cancelled slots.
+        allow get: if get(showPath(showId)).data.status in ['active', 'completed']
+          || (isSignedIn() && get(showPath(showId)).data.status == 'cancelled')
+          || (request.auth == null
+            && get(showPath(showId)).data.status == 'cancelled');
+        allow list: if get(showPath(showId)).data.status in ['active', 'completed']
           || (request.auth == null
             && get(showPath(showId)).data.status == 'cancelled');
 

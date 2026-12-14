@@ -95,6 +95,7 @@ class ShowService {
         .get();
 
     return _parseShows(snapshot.docs)
+        .where((show) => isShowCurrentOrUpcoming(show))
         .where((show) => matchesSearch(show, normalized))
         .take(limit)
         .toList(growable: false);

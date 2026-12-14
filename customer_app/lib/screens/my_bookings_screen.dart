@@ -136,6 +136,8 @@ class _BookingCardState extends State<_BookingCard> {
       future: _showFuture,
       builder: (context, showSnapshot) {
         final show = showSnapshot.data;
+        final snapshotShowDate = _readDate(widget.data['showDate']);
+        final finalShowDate = show?.showDate ?? snapshotShowDate;
 
         return Card(
           clipBehavior: Clip.antiAlias,
@@ -155,25 +157,29 @@ class _BookingCardState extends State<_BookingCard> {
                   children: [
                     Text(
                       show?.title ??
-                          (showSnapshot.connectionState == ConnectionState.waiting
-                              ? 'Loading show...'
-                              : (_showId.isEmpty
-                                  ? 'Show'
-                                  : 'Show details unavailable')),
+                          (widget.data['showTitle']?.toString().trim().isNotEmpty == true
+                              ? widget.data['showTitle'].toString()
+                              : (showSnapshot.connectionState == ConnectionState.waiting
+                                  ? 'Loading show...'
+                                  : (_showId.isEmpty
+                                      ? 'Show'
+                                      : 'Show details unavailable'))),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 6),
-                    if (show != null)
+                    if (finalShowDate != null)
                       Text(
                         'Show date: '
-                        '${show.showDate.toLocal().toString().split(' ')[0]}',
+                        '${finalShowDate.toLocal().toString().split(' ')[0]}',
                       ),
                     FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                       future: _slotFuture,
                       builder: (context, slotSnapshot) {
                         final slotData = slotSnapshot.data?.data();
-                        final label = slotData?['label']?.toString();
-                        final startAt = _readDate(slotData?['startAt']);
+                        final label = slotData?['label']?.toString() ??
+                            widget.data['slotLabel']?.toString();
+                        final startAt = _readDate(slotData?['startAt']) ??
+                            _readDate(widget.data['slotStartAt']);
                         final time = startAt == null
                             ? null
                             : TimeOfDay.fromDateTime(startAt.toLocal())

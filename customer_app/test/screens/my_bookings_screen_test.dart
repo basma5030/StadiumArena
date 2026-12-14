@@ -38,6 +38,10 @@ void main() {
       'seatCount': 1,
       'status': BookingStatus.confirmed,
       'createdAt': DateTime.now(),
+      'showTitle': 'Final Match',
+      'showDate': DateTime.now(),
+      'slotLabel': 'Evening',
+      'slotStartAt': slotStart,
     });
   }
 
@@ -55,6 +59,21 @@ void main() {
 
   setUp(() {
     firestore = FakeFirebaseFirestore();
+  });
+
+  testWidgets('renders booking details from its snapshot when show and slot are gone', (tester) async {
+    await seedBooking(
+      showStatus: ShowStatus.active,
+      slotStatus: SlotStatus.available,
+      slotStart: DateTime.now().add(const Duration(days: 2)),
+    );
+    await firestore.doc('shows/show-1').delete();
+    await firestore.doc('shows/show-1/slots/slot-1').delete();
+    await pumpScreen(tester);
+
+    expect(find.text('Final Match'), findsOneWidget);
+    expect(find.textContaining('Slot: Evening'), findsOneWidget);
+    expect(find.text('Seats: 12'), findsOneWidget);
   });
 
   testWidgets('shows confirmed status for a future active booking', (tester) async {

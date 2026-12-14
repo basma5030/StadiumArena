@@ -101,6 +101,10 @@ before(async () => {
       seats: [1],
       seatCount: 1,
       status: "confirmed",
+      showTitle: "Active Test Show",
+      showDate: new Date("2030-12-12T00:00:00Z"),
+      slotLabel: "Morning",
+      slotStartAt: new Date("2030-12-12T08:00:00Z"),
     });
 
     await setDoc(doc(db, "notifications/test-notification"), {
@@ -136,9 +140,9 @@ test("02 - The unauthenticated Vendor can read a cancelled show", async () => {
   await assertSucceeds(getDoc(doc(db, "shows/inactive-test")));
 });
 
-test("02A - An authenticated customer cannot read a cancelled show", async () => {
+test("02A - A signed-in customer can directly read a cancelled show for booking history", async () => {
   const db = testEnv.authenticatedContext("alice").firestore();
-  await assertFails(getDoc(doc(db, "shows/inactive-test")));
+  await assertSucceeds(getDoc(doc(db, "shows/inactive-test")));
 });
 
 test("02B - An authenticated customer cannot query cancelled shows", async () => {
@@ -172,9 +176,9 @@ test("05 - The unauthenticated Vendor can read slots of a cancelled show", async
   );
 });
 
-test("05A - An authenticated customer cannot read a cancelled show's slots", async () => {
+test("05A - A signed-in customer can directly read a cancelled slot for booking history", async () => {
   const db = testEnv.authenticatedContext("alice").firestore();
-  await assertFails(
+  await assertSucceeds(
     getDoc(doc(db, "shows/inactive-test/slots/slot-b"))
   );
 });
@@ -669,6 +673,10 @@ function bookBatch(db, { uid, showId, slotId, bookingId, seats, before, extra = 
     seatCount: seats.length,
     status: "confirmed",
     createdAt: serverTimestamp(),
+    showTitle: "Seeded",
+    showDate: SHOW_DAY,
+    slotLabel: "Morning",
+    slotStartAt: at(10),
     ...extra,
   });
   batch.update(doc(db, `shows/${showId}/slots/${slotId}`), {
@@ -839,6 +847,8 @@ test("56 - Two customers booking the same seat at once: only one succeeds", asyn
       tx.set(doc(db, `bookings/${bookingId}`), {
         userId: uid, showId: "b-race", slotId: "slot-1", seats: [10],
         seatCount: 1, status: "confirmed", createdAt: serverTimestamp(),
+        showTitle: "Seeded", showDate: SHOW_DAY, slotLabel: "Morning",
+        slotStartAt: at(10),
       });
       tx.update(slotRef, {
         bookedSeats: booked, totalBooked: booked.length, status: "available",
