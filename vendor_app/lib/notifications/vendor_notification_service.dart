@@ -122,7 +122,7 @@ class VendorNotificationService extends ChangeNotifier {
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
     final registrationToken = await _messaging.getToken();
     if (registrationToken != null && registrationToken.isNotEmpty) {
-      await _registerVendorToken(registrationToken, force: true);
+      unawaited(_registerVendorToken(registrationToken, force: true));
     }
     _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen(
       (token) => _registerVendorToken(token),
