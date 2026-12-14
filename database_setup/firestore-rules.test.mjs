@@ -875,3 +875,45 @@ test("56 - Two customers booking the same seat at once: only one succeeds", asyn
   });
 });
 
+// ---------------------------------------------------------------------------
+// Vendor push registration (single login-free Vendor installation)
+// ---------------------------------------------------------------------------
+
+test("57 - Anonymous Vendor can register a valid write-only FCM token", async () => {
+  const db = vendorDb();
+  await assertSucceeds(setDoc(doc(db, "vendorPushRegistration/primary"), {
+    token: "valid-vendor-registration-token-long-enough",
+    platform: "android",
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(db, "vendorPushRegistration/primary")));
+});
+
+test("58 - Vendor push registration rejects malformed or extra fields", async () => {
+  const db = vendorDb();
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/invalid-platform"), {
+    token: "valid-vendor-registration-token-long-enough",
+    platform: "windows",
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/extra-field"), {
+    token: "valid-vendor-registration-token-long-enough",
+    platform: "android",
+    updatedAt: serverTimestamp(),
+    trusted: true,
+  }));
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/short-token"), {
+    token: "short",
+    platform: "android",
+    updatedAt: serverTimestamp(),
+  }));
+});
+
+test("59 - Customers cannot overwrite the Vendor push registration", async () => {
+  const db = customerDb("alice");
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/primary"), {
+    token: "customer-overwrite-token-long-enough",
+    platform: "android",
+    updatedAt: serverTimestamp(),
+  }));
+});
