@@ -1,4 +1,4 @@
-const { after, before, test } = require("node:test");
+const { after, beforeEach, test } = require("node:test");
 const assert = require("node:assert/strict");
 
 process.env.FIRESTORE_EMULATOR_HOST ||= "127.0.0.1:8085";
@@ -28,7 +28,10 @@ async function recordedMessages() {
   return snapshot.docs.map((document) => document.get("message"));
 }
 
-before(async () => clearDatabase());
+beforeEach(async () => {
+  stopListeners();
+  await clearDatabase();
+});
 after(async () => {
   stopListeners();
   await clearDatabase();
