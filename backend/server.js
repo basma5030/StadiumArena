@@ -143,8 +143,9 @@ async function buildVendorPayload(bookingId, booking) {
 async function deliverBooking(document) {
   const booking = document.data();
   if (booking.status !== "confirmed" || !booking.showId || !booking.slotId || bookedSeats(booking) <= 0) return;
-  if (!VENDOR_FCM_TOKEN || VENDOR_FCM_TOKEN.length < 20) {
-    console.error("Vendor FCM delivery is disabled: configure VENDOR_FCM_TOKEN for the trusted Vendor phone.");
+  if (!vendorFcmToken || vendorFcmToken.length < 20) {
+    console.warn("Vendor FCM token is not registered yet; booking delivery will be retried.");
+    scheduleRetry("booking-" + document.id, () => deliverBooking(document));
     return;
   }
 
