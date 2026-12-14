@@ -50,7 +50,10 @@ Both applications use the local `stadium_shared` package.
 
 | `bookings` | Customer reservations |
 
-| `vendorNotificationEvents` | Idempotency records for Vendor booking pushes (trusted backend only) |\n| `backendNotificationEvents` | Idempotency and retry state for customer show/slot notifications |\n| `backendNotificationState` | Durable listener baselines and pending transitions |\n| `vendorPushRegistration` | Write-only registration for the single Vendor phone (`primary`) |
+| `vendorNotificationEvents` | Idempotency records for Vendor booking pushes (trusted backend only) |
+| `backendNotificationEvents` | Idempotency and retry state for customer show/slot notifications |
+| `backendNotificationState` | Durable listener baselines and pending transitions |
+| `vendorPushRegistration` | Write-only registration for the single Vendor phone (`primary`) |
 
 | `users/{uid}/notifications` | Persistent Customer notification inbox |
 
