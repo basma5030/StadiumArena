@@ -150,7 +150,13 @@ async function deliverBooking(document) {
 
   const eventRef = db.collection("vendorNotificationEvents")
     .doc(safeId("booking_" + document.id));
-  if (!await claimNotification(eventRef)) return;
+  if (!await claimNotification(eventRef)) {
+    const existing = await eventRef.get();
+    if (!existing.exists || existing.get("status") !== "sent") {
+      scheduleRetry("booking-" + document.id, () => deliverBooking(document));
+    }
+    return;
+  }
 
   try {
     const payload = await buildVendorPayload(document.id, booking);
@@ -302,6 +308,10 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
     const completedEvent = await eventRef.get();
     if (completedEvent.exists && completedEvent.get("status") === "sent") {
       await finalizeTrackedChange(stateRef, pending);
+    } else {
+      scheduleRetry("tracked-" + pending.eventId, () =>
+        processTrackedChange({ stateId, kind, currentValue, showId, slotId, showTitle, title, body, type })
+      );
     }
     return;
   }
