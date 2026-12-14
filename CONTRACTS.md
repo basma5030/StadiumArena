@@ -50,7 +50,7 @@ Both applications use the local `stadium_shared` package.
 
 | `bookings` | Customer reservations |
 
-| `vendorNotificationEvents` | Idempotency records for Vendor FCM broadcasts (trusted backend only) |
+| `vendorNotificationEvents` | Idempotency records for Vendor booking pushes (trusted backend only) |\n| `backendNotificationEvents` | Idempotency and retry state for customer show/slot notifications |\n| `backendNotificationState` | Durable listener baselines and pending transitions |\n| `vendorPushRegistration` | Write-only registration for the single Vendor phone (`primary`) |
 
 | `users/{uid}/notifications` | Persistent Customer notification inbox |
 
@@ -244,7 +244,7 @@ Shared model: `BookingModel` (`fromFirestore`, `toFirestore`, `validateSeats`, `
 
 Firestore path: `users/{uid}/notifications/{notificationId}`
 
-The trusted Functions backend creates one inbox item per affected customer for show/slot changes. The notification ID is derived from the triggering event so retries do not create duplicate inbox items.
+The standalone trusted Node backend creates one inbox item per affected customer for show/slot changes. The notification ID is derived from the triggering event so retries do not create duplicate inbox items.
 
 Fields:
 - `title`, `body`, `type`, `showId`, optional `showTitle` / `slotId`
@@ -257,18 +257,42 @@ Supported types: `show_updated`, `show_cancelled`, `show_deleted`.
 
 Firestore path: `users/{uid}/devices/{token}`
 
-Fields: `token`, `platform` (`android` / `ios`), `updatedAt`. Customers can write and delete only their own device records. The Functions backend reads these records to send Customer pushes.
+Fields: `token`, `platform` (`android` / `ios`), `updatedAt`. Customers can write and delete only their own device records. The standalone Node backend reads these records to send Customer pushes.
 
-### 4.7 Vendor Notification Events
+### 4.7 Backend Notification Events and State
 
-Firestore path: `vendorNotificationEvents/{notificationId}`
+The standalone trusted Node backend stores idempotency and delivery state in
+`vendorNotificationEvents` (Vendor booking pushes),
+`backendNotificationEvents` (Customer show/slot pushes), and
+`backendNotificationState` (listener baselines and pending transitions).
+The worker uses Firestore `onSnapshot` listeners for bookings, shows, slots,
+and Vendor token registration. Slot `available` / `full` transitions and
+show image-only changes do not notify customers. A show cancellation produces
+one show-level notification, not one notification per slot.
 
-The trusted Functions backend stores idempotency and delivery state for broadcasts to the `vendor_all_devices` FCM topic. Vendor devices do not register identity documents: Vendor remains login-free and each installation subscribes to the topic. Topic membership is not authorization.
+Pending transitions are durable in Firestore and replayed after a worker
+restart. Delivery retries use a processing lease and bounded in-memory
+backoff. A process crash after FCM accepts a message but before the sent marker
+is committed can still cause a rare duplicate.
 
-**Deployment constraint:** Cloud Functions are not deployed on the current Firebase Spark plan. The Functions source and unit tests remain in the repository, but Vendor FCM broadcasts, Customer push delivery, and Customer-registration pushes are unavailable until a trusted backend is deployed on a plan that supports it. Do not describe these pushes as live on Spark. The Vendor's local booking watcher is the current no-cost fallback; it cannot guarantee delivery after Android Force Stop or device restart.
+### 4.8 Vendor Push Registration
 
-`notifications` and `vendorDevices` are legacy collection names and must not be used by new code.
+Firestore path: `vendorPushRegistration/primary`
 
+Fields: `token`, `platform` (`android` / `ios`), and `updatedAt`.
+The Vendor app writes the document at startup and when the FCM token rotates.
+Client reads and deletes are denied; the backend reads it using Firebase Admin.
+`VENDOR_FCM_TOKEN` is an optional private backend override.
+
+**Security limitation:** because the Vendor app currently has no login, the
+registration write is unauthenticated and shape-validated only. Another client
+with the Firebase project configuration could overwrite the token. This is a
+course-project trade-off, not production device authentication. Do not deploy
+this design as production-secure without App Check/device enrollment or Vendor
+authentication.
+
+Cloud Functions are not used. The Node worker runs outside Firebase and uses
+Firebase Admin credentials stored only as a private host secret.
 
 
 ## 5. Shared Service APIs
