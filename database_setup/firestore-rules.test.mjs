@@ -891,18 +891,18 @@ test("57 - Anonymous Vendor can register a valid write-only FCM token", async ()
 
 test("58 - Vendor push registration rejects malformed or extra fields", async () => {
   const db = vendorDb();
-  await assertFails(setDoc(doc(db, "vendorPushRegistration/invalid-platform"), {
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/primary"), {
     token: "valid-vendor-registration-token-long-enough",
     platform: "windows",
     updatedAt: serverTimestamp(),
   }));
-  await assertFails(setDoc(doc(db, "vendorPushRegistration/extra-field"), {
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/primary"), {
     token: "valid-vendor-registration-token-long-enough",
     platform: "android",
     updatedAt: serverTimestamp(),
     trusted: true,
   }));
-  await assertFails(setDoc(doc(db, "vendorPushRegistration/short-token"), {
+  await assertFails(setDoc(doc(db, "vendorPushRegistration/primary"), {
     token: "short",
     platform: "android",
     updatedAt: serverTimestamp(),
