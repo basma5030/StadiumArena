@@ -288,7 +288,10 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
     }
 
     if (snapshot.get("hash") === nextHash) {
-      transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
+      if (snapshot.get("kind") !== kind || snapshot.get("showId") !== showId ||
+          snapshot.get("showTitle") !== showTitle) {
+        transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
+      }
       return null;
     }
 
