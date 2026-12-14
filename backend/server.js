@@ -176,6 +176,7 @@ async function deliverBooking(document) {
       updatedAt: Timestamp.now(),
     }, { merge: true });
     console.error("Vendor FCM delivery failed for booking " + document.id, error);
+    scheduleRetry("booking-" + document.id, () => deliverBooking(document));
   }
 }
 
