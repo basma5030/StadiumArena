@@ -80,11 +80,13 @@ async function claimNotification(eventRef) {
 
 async function buildVendorPayload(bookingId, booking) {
   const showRef = db.collection("shows").doc(String(booking.showId));
-  const [showSnapshot, slotSnapshot, slotsSnapshot, bookingsSnapshot] = await Promise.all([
+  const [showSnapshot, slotSnapshot, bookingsSnapshot] = await Promise.all([
     showRef.get(),
     showRef.collection("slots").doc(String(booking.slotId)).get(),
-    showRef.collection("slots").get(),
-    db.collection("bookings").where("showId", "==", booking.showId).get(),
+    db.collection("bookings")
+      .where("showId", "==", booking.showId)
+      .where("slotId", "==", booking.slotId)
+      .get(),
   ]);
 
   const showTitle = showSnapshot.exists ? showSnapshot.get("title") || "A show" : "A show";
@@ -95,7 +97,11 @@ async function buildVendorPayload(bookingId, booking) {
     const data = document.data();
     return sum + (data.status === "confirmed" ? bookedSeats(data) : 0);
   }, 0);
-  const totalSeats = slotsSnapshot.size * SEATS_PER_SLOT;
+  const totalSeats = slotSnapshot.exists &&
+    Number.isInteger(slotSnapshot.get("totalSeats")) &&
+    slotSnapshot.get("totalSeats") > 0
+    ? slotSnapshot.get("totalSeats")
+    : SEATS_PER_SLOT;
   const newSeats = bookedSeats(booking);
   const body = showTitle + " · " + slotLabel + ": " + newSeats +
     " new seat" + (newSeats === 1 ? "" : "s") +
