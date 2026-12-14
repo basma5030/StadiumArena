@@ -459,9 +459,7 @@ service cloud.firestore {
     }
 
     // Vendor has no authenticated role in the current product design.
-    // Do not expose vendor inbox or device registration to arbitrary
-    // anonymous accounts. Provisioning must be performed by trusted admin
-    // tooling until a vendor identity/pairing flow is approved.
+    // The single registration document below is write-only to clients.
     // Vendor registration is intentionally write-only because the
     // current Vendor app has no authenticated identity. Shape validation is
     // not device authentication: another project client can overwrite this
