@@ -429,7 +429,15 @@ async function pollShowAndSlotChanges() {
 
     const eventId = safeId("show_deleted_" + showId);
     const eventRef = db.collection("backendNotificationEvents").doc(eventId);
-    if (!await claimNotification(eventRef)) continue;
+    if (!await claimNotification(eventRef)) {
+      const existing = await eventRef.get();
+      if (existing.exists && existing.get("status") === "sent") {
+        await stateDoc.ref.set({ deleted: true, deletedAt: Timestamp.now() }, { merge: true });
+      } else {
+        scheduleRetry("show-deleted-" + showId, pollShowAndSlotChanges);
+      }
+      continue;
+    }
     try {
       await notifyConfirmedCustomers({
         eventId,
@@ -589,7 +597,7 @@ async function startListeners() {
     () => requestShowScan(),
     (error) => {
       console.error("Shows listener failed; Firestore will be reconnected", error);
-      scheduleRetry("shows-listener", async () => {
+      scheduleRetry("listeners-reconnect", async () => {
         stopListeners();
         await startListeners();
       });
@@ -601,7 +609,7 @@ async function startListeners() {
     () => requestShowScan(),
     (error) => {
       console.error("Slots listener failed; Firestore will be reconnected", error);
-      scheduleRetry("slots-listener", async () => {
+      scheduleRetry("listeners-reconnect", async () => {
         stopListeners();
         await startListeners();
       });
@@ -625,7 +633,7 @@ async function startListeners() {
       }
     }, (error) => {
       console.error("Bookings listener failed; Firestore will be reconnected", error);
-      scheduleRetry("bookings-listener", async () => {
+      scheduleRetry("listeners-reconnect", async () => {
         stopListeners();
         await startListeners();
       });
@@ -638,7 +646,7 @@ async function startListeners() {
       vendorFcmToken = VENDOR_FCM_TOKEN_OVERRIDE || registeredToken;
     }, (error) => {
       console.error("Vendor token listener failed", error);
-      scheduleRetry("vendor-token-listener", async () => {
+      scheduleRetry("listeners-reconnect", async () => {
         stopListeners();
         await startListeners();
       });
