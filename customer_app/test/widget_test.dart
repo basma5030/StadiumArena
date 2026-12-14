@@ -328,7 +328,7 @@ void main() {
 
 
 
-  testWidgets('shows whose calendar date has passed remain visible as completed', (tester) async {
+  testWidgets('hides shows whose calendar date has passed from customer discovery', (tester) async {
     final pastDate = DateTime.now().subtract(const Duration(days: 1));
     await firestore.collection('shows').doc('expired-show').set({
       'title': 'Expired Show',
@@ -345,8 +345,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Expired Show'), findsOneWidget);
-    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Expired Show'), findsNothing);
+    expect(find.text('No shows match your search'), findsOneWidget);
   });
 
   testWidgets('hides slots whose start time has passed', (tester) async {
