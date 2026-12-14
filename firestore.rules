@@ -462,6 +462,27 @@ service cloud.firestore {
     // Do not expose vendor inbox or device registration to arbitrary
     // anonymous accounts. Provisioning must be performed by trusted admin
     // tooling until a vendor identity/pairing flow is approved.
+    // Vendor registration is intentionally write-only because the
+    // current Vendor app has no authenticated identity. Shape validation is
+    // not device authentication: another project client can overwrite this
+    // token. Keep this as a documented course-project trade-off only.
+    match /vendorPushRegistration/{registrationId} {
+      allow get, list, delete: if false;
+      allow create, update: if request.auth == null
+        && registrationId == 'primary'
+        && request.resource.data.keys().hasOnly([
+          'token', 'platform', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'token', 'platform', 'updatedAt'
+        ])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 20
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.platform in ['android', 'ios']
+        && request.resource.data.updatedAt == request.time;
+    }
+
     match /vendorDevices/{deviceId} {
       allow read, write: if false;
     }
