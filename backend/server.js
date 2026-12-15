@@ -1,5 +1,4 @@
 const http = require("node:http");
-const crypto = require("node:crypto");
 const { initializeApp, cert } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
@@ -47,8 +46,6 @@ let shuttingDown = false;
 const listenerUnsubscribers = new Map();
 const retryTimers = new Map();
 const retryAttempts = new Map();
-let scanRunning = false;
-let scanRequested = false;
 
 function safeId(value) {
   return String(value).replaceAll("/", "_").slice(0, 1400);
@@ -181,289 +178,6 @@ async function deliverBooking(document) {
 }
 
 
-function stableHash(value) {
-  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
-}
-
-async function notifyConfirmedCustomers({ eventId, showId, slotId = "", showTitle, title, body, type }) {
-  // Query only by showId to avoid requiring a composite Firestore index.
-  // Booking status and slot filtering are applied to the returned documents.
-  const bookings = await db.collection("bookings")
-    .where("showId", "==", showId)
-    .get();
-  const userIds = [...new Set(bookings.docs
-    .filter((document) => document.get("status") === "confirmed")
-    .filter((document) => !slotId || document.get("slotId") === slotId)
-    .map((document) => document.get("userId"))
-    .filter((uid) => typeof uid === "string" && uid.length > 0))];
-
-  await Promise.all(userIds.map(async (uid) => {
-    const userRef = db.collection("users").doc(uid);
-    const inboxRef = userRef.collection("notifications").doc(eventId);
-    const inboxSnapshot = await inboxRef.get();
-    if (!inboxSnapshot.exists) {
-      await inboxRef.create({
-        title, body, type, showId, showTitle, slotId,
-        route: type === "show_deleted" || type === "show_cancelled"
-          ? "notification_details" : "show_details",
-        createdAt: Timestamp.now(), isRead: false, deliveryStatus: "pending",
-      });
-    }
-
-    const devices = await userRef.collection("devices").get();
-    let sentCount = 0;
-    for (const device of devices.docs) {
-      const token = device.get("token");
-      if (typeof token !== "string" || token.length < 20) continue;
-      const deliveryRef = inboxRef.collection("_deliveries").doc(stableHash(device.id));
-      const deliverySnapshot = await deliveryRef.get();
-      if (deliverySnapshot.exists &&
-          ["sent", "invalid"].includes(deliverySnapshot.get("status"))) continue;
-      try {
-        await messaging.send({
-          token,
-          notification: { title, body },
-          data: {
-            type, route: type === "show_deleted" || type === "show_cancelled"
-              ? "notification_details" : "show_details",
-            notificationId: eventId, showId, slotId, title, body, showTitle,
-          },
-          android: { priority: "high", notification: { channelId: "stadium_alerts", sound: "default" } },
-          apns: { payload: { aps: { sound: "default" } } },
-        });
-        await deliveryRef.set({ status: "sent", sentAt: Timestamp.now() }, { merge: true });
-        sentCount++;
-      } catch (error) {
-        if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(error.code)) {
-          await Promise.all([
-            device.ref.delete(),
-            deliveryRef.set({ status: "invalid", updatedAt: Timestamp.now() }, { merge: true }),
-          ]);
-        } else {
-          console.error("Customer notification delivery failed", { uid, deviceId: device.id, error });
-          throw error;
-        }
-      }
-    }
-    await inboxRef.set({
-      deliveryStatus: devices.empty ? "no_devices" : (sentCount > 0 ? "sent" : "pending"),
-      ...(sentCount > 0 ? { pushSentAt: Timestamp.now() } : {}),
-      updatedAt: Timestamp.now(),
-    }, { merge: true });
-  }));
-}
-
-async function processTrackedChange({ stateId, kind, currentValue, showId, slotId = "", showTitle, title, body, type }) {
-  const stateRef = db.collection("backendNotificationState").doc(stateId);
-  const nextHash = stableHash(currentValue);
-
-  // Reserve a durable transition before sending. Retries reuse the same
-  // pending event ID, while a later return to an earlier value gets a new ID.
-  const pending = await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(stateRef);
-    if (!snapshot.exists) {
-      transaction.create(stateRef, {
-        hash: nextHash,
-        transitionSequence: 0,
-        hashVersion: 3,
-        pending: null,
-        kind,
-        showId,
-        showTitle,
-        initializedAt: Timestamp.now(),
-      });
-      return null;
-    }
-
-    const existingPending = snapshot.get("pending");
-    if (existingPending && existingPending.eventId) return existingPending;
-
-    // Re-baseline once because older hashes included image bytes.
-    if (snapshot.get("hashVersion") !== 3) {
-      transaction.set(stateRef, {
-        hash: nextHash, hashVersion: 3, pending: null, kind, showId, showTitle,
-        updatedAt: Timestamp.now(),
-      }, { merge: true });
-      return null;
-    }
-
-    if (snapshot.get("hash") === nextHash) {
-      if (snapshot.get("kind") !== kind || snapshot.get("showId") !== showId ||
-          snapshot.get("showTitle") !== showTitle) {
-        transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
-      }
-      return null;
-    }
-
-    const sequence = Number(snapshot.get("transitionSequence") || 0) + 1;
-    const eventId = safeId("change_" + stateId + "_" + sequence + "_" + nextHash);
-    const reservation = {
-      eventId, hash: nextHash, sequence, kind, showId, slotId,
-      showTitle, title, body, type,
-    };
-    transaction.set(stateRef, { pending: reservation, kind, showId, showTitle }, { merge: true });
-    return reservation;
-  });
-
-  if (!pending) return;
-
-  const eventRef = db.collection("backendNotificationEvents").doc(pending.eventId);
-  const claimed = await claimNotification(eventRef);
-  if (!claimed) {
-    const completedEvent = await eventRef.get();
-    if (completedEvent.exists && completedEvent.get("status") === "sent") {
-      await finalizeTrackedChange(stateRef, pending);
-    } else {
-      scheduleRetry("tracked-" + pending.eventId, () =>
-        processTrackedChange({ stateId, kind, currentValue, showId, slotId, showTitle, title, body, type })
-      );
-    }
-    return;
-  }
-
-  try {
-    await notifyConfirmedCustomers({
-      eventId: pending.eventId,
-      showId: pending.showId,
-      slotId: pending.slotId || "",
-      showTitle: pending.showTitle,
-      title: pending.title,
-      body: pending.body,
-      type: pending.type,
-    });
-    await eventRef.set({
-      status: "sent", sentAt: Timestamp.now(), lockedAt: null, lastError: null,
-    }, { merge: true });
-    await finalizeTrackedChange(stateRef, pending);
-  } catch (error) {
-    await eventRef.set({
-      status: "pending",
-      lockedAt: null,
-      lastError: String(error && error.message ? error.message : error).slice(0, 500),
-      updatedAt: Timestamp.now(),
-    }, { merge: true });
-    throw error;
-  }
-}
-
-async function finalizeTrackedChange(stateRef, pending) {
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(stateRef);
-    if (!snapshot.exists) return;
-    const currentPending = snapshot.get("pending");
-    if (!currentPending || currentPending.eventId !== pending.eventId) return;
-    transaction.set(stateRef, {
-      hash: pending.hash,
-      hashVersion: 3,
-      transitionSequence: pending.sequence,
-      pending: null,
-      kind: pending.kind,
-      showId: pending.showId,
-      showTitle: pending.showTitle,
-      updatedAt: Timestamp.now(),
-    }, { merge: true });
-  });
-}
-
-async function pollShowAndSlotChanges() {
-  const shows = await db.collection("shows").get();
-  const liveShowIds = new Set(shows.docs.map((document) => document.id));
-  for (const showDoc of shows.docs) {
-    const show = showDoc.data();
-    const showId = showDoc.id;
-    const showTitle = String(show.title || "A show");
-    const showState = {
-      title: show.title || "",
-      description: show.description || "",
-      showDate: show.showDate || null,
-      status: show.status || "",
-    };
-    await processTrackedChange({
-      stateId: "show_" + showId,
-      kind: "show",
-      currentValue: showState,
-      showId,
-      showTitle,
-      title: showState.status === "cancelled" ? "Show cancelled" : "Show updated",
-      body: showState.status === "cancelled"
-        ? showTitle + " has been cancelled by the vendor."
-        : showTitle + " has new details. Open the app to review the changes." +
-          (typeof show.lastEditReason === "string" && show.lastEditReason.trim()
-            ? " Reason: " + show.lastEditReason.trim()
-            : ""),
-      type: showState.status === "cancelled" ? "show_cancelled" : "show_updated",
-    });
-
-    const slots = await showDoc.ref.collection("slots").get();
-    for (const slotDoc of slots.docs) {
-      const slot = slotDoc.data();
-      const slotId = slotDoc.id;
-      const slotLabel = String(slot.label || slotId);
-      const slotState = {
-        label: slot.label || "",
-        startAt: slot.startAt || null,
-        status: slot.status === "cancelled" ? "cancelled" : "active",
-      };
-      if (show.status === "cancelled") continue;
-      await processTrackedChange({
-        stateId: "slot_" + showId + "_" + slotId,
-        kind: "slot",
-        currentValue: slotState,
-        showId,
-        slotId,
-        showTitle,
-        title: slotState.status === "cancelled" ? "Time slot cancelled" : "Time slot updated",
-        body: slotState.status === "cancelled"
-          ? showTitle + " · " + slotLabel + " has been cancelled."
-          : showTitle + " · " + slotLabel + " has changed. Open the app for details.",
-        type: slotState.status === "cancelled" ? "show_cancelled" : "show_updated",
-      });
-    }
-  }
-
-  // Hard-deleted shows disappear from /shows, so compare them with persisted
-  // show-state records and notify confirmed customers exactly once.
-  const trackedStates = await db.collection("backendNotificationState").get();
-  for (const stateDoc of trackedStates.docs) {
-    const state = stateDoc.data();
-    const showId = state.showId || (stateDoc.id.startsWith("show_")
-      ? stateDoc.id.slice("show_".length) : "");
-    if (!showId || state.kind === "slot" || liveShowIds.has(showId) || state.deleted === true) continue;
-
-    const eventId = safeId("show_deleted_" + showId);
-    const eventRef = db.collection("backendNotificationEvents").doc(eventId);
-    if (!await claimNotification(eventRef)) {
-      const existing = await eventRef.get();
-      if (existing.exists && existing.get("status") === "sent") {
-        await stateDoc.ref.set({ deleted: true, deletedAt: Timestamp.now() }, { merge: true });
-      } else {
-        scheduleRetry("show-deleted-" + showId, pollShowAndSlotChanges);
-      }
-      continue;
-    }
-    try {
-      await notifyConfirmedCustomers({
-        eventId,
-        showId,
-        showTitle: state.showTitle || "A show",
-        title: "Show deleted",
-        body: (state.showTitle || "A show") + " has been removed by the vendor.",
-        type: "show_deleted",
-      });
-      await eventRef.set({ status: "sent", sentAt: Timestamp.now(), lockedAt: null }, { merge: true });
-      await stateDoc.ref.set({ deleted: true, deletedAt: Timestamp.now() }, { merge: true });
-    } catch (error) {
-      await eventRef.set({
-        status: "pending",
-        lockedAt: null,
-        lastError: String(error && error.message ? error.message : error).slice(0, 500),
-        updatedAt: Timestamp.now(),
-      }, { merge: true });
-      throw error;
-    }
-  }
-}
-
 async function getVendorBookingBaseline() {
   const baselineRef = db.collection("backendNotificationState")
     .doc("vendor_booking_poll_baseline");
@@ -516,7 +230,6 @@ async function pollBookings() {
           createdAt.toMillis() <= baseline.toMillis()) continue;
       await deliverBooking(document);
     }
-    if (!shuttingDown) await pollShowAndSlotChanges();
   } catch (error) {
     console.error("Booking poll failed", error);
   } finally {
@@ -530,7 +243,7 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify({
       status: "ok",
       service: "stadium-arena-notification-backend",
-      listenerMode: "firestore-onSnapshot",
+      listenerMode: "firestore-onSnapshot-vendor-bookings",
     }));
     return;
   }
@@ -557,26 +270,6 @@ function scheduleRetry(key, work) {
   retryTimers.set(key, timer);
 }
 
-function requestShowScan() {
-  scanRequested = true;
-  if (scanRunning || shuttingDown) return;
-  scanRunning = true;
-  void (async () => {
-    try {
-      while (scanRequested && !shuttingDown) {
-        scanRequested = false;
-        await pollShowAndSlotChanges();
-      }
-    } catch (error) {
-      console.error("Show/slot listener processing failed", error);
-      scheduleRetry("show-slot-scan", pollShowAndSlotChanges);
-    } finally {
-      scanRunning = false;
-      if (scanRequested && !shuttingDown) requestShowScan();
-    }
-  })();
-}
-
 function stopListeners() {
   for (const unsubscribe of listenerUnsubscribers.values()) {
     try { unsubscribe(); } catch (error) {
@@ -587,7 +280,6 @@ function stopListeners() {
   for (const timer of retryTimers.values()) clearTimeout(timer);
   retryTimers.clear();
   retryAttempts.clear();
-  scanRequested = false;
 }
 
 async function startListeners() {
@@ -595,30 +287,6 @@ async function startListeners() {
   if (listenerUnsubscribers.size > 0) return;
 
   const baseline = await getVendorBookingBaseline();
-
-  const showsUnsubscribe = db.collection("shows").onSnapshot(
-    () => requestShowScan(),
-    (error) => {
-      console.error("Shows listener failed; Firestore will be reconnected", error);
-      scheduleRetry("listeners-reconnect", async () => {
-        stopListeners();
-        await startListeners();
-      });
-    },
-  );
-  listenerUnsubscribers.set("shows", showsUnsubscribe);
-
-  const slotsUnsubscribe = db.collectionGroup("slots").onSnapshot(
-    () => requestShowScan(),
-    (error) => {
-      console.error("Slots listener failed; Firestore will be reconnected", error);
-      scheduleRetry("listeners-reconnect", async () => {
-        stopListeners();
-        await startListeners();
-      });
-    },
-  );
-  listenerUnsubscribers.set("slots", slotsUnsubscribe);
 
   // The persisted startup cutoff excludes historical bookings. Querying only
   // createdAt avoids requiring a composite index; status is checked locally.
@@ -656,10 +324,6 @@ async function startListeners() {
     });
   listenerUnsubscribers.set("vendor-token", tokenUnsubscribe);
 
-  // Revisit durable pending state after a worker restart. The listeners' first
-  // snapshots establish baselines for current shows/slots and replay bookings
-  // created after the persisted booking cutoff.
-  requestShowScan();
 }
 
 function start() {
@@ -685,6 +349,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  db, pollBookings, pollShowAndSlotChanges, notifyConfirmedCustomers,
-  start, startListeners, stopListeners, scheduleRetry,
+  db, pollBookings, start, startListeners, stopListeners, scheduleRetry,
 };
