@@ -696,5 +696,6 @@ class ShowService {
   static const List<String> _legacyShowFields = [
     'imageUrl',
     'imageStoragePath',
+    'lastEditReason',
   ];
 }
