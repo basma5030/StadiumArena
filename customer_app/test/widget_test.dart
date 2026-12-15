@@ -1,5 +1,4 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,9 +9,6 @@ import 'package:customer_app/services/auth_service.dart';
 import 'package:customer_app/main.dart' show onGenerateCustomerRoute;
 import 'package:customer_app/screens/show_details_screen.dart';
 import 'package:customer_app/screens/shows_list_screen.dart';
-import 'package:customer_app/screens/customer_notifications_screen.dart';
-import 'package:customer_app/Cubits/notification/notification_cubit.dart';
-import 'package:customer_app/Repos/notification_repository.dart';
 
 Future<void> _seedMockShows(FakeFirebaseFirestore firestore) async {
   final shows = firestore.collection(FirestoreCollections.shows);
@@ -273,60 +269,6 @@ void main() {
     expect(find.text('Champions Cup Final · 4:00 PM'), findsOneWidget);
     expect(find.text('45 of 47 seats available'), findsOneWidget);
   });
-
-  testWidgets(
-    'opening a customer notification marks it read and opens its payload',
-    (tester) async {
-      await firestore
-          .collection('users')
-          .doc('customer-1')
-          .collection('notifications')
-          .doc('show-update-1')
-          .set({
-            'title': 'Show updated',
-            'body': 'The show details have changed.',
-            'type': 'show_updated',
-            'showId': 'demo-show-1',
-            'route': 'show_details',
-            'isRead': false,
-            'createdAt': DateTime(2026, 12, 8),
-          });
-
-      Map<String, dynamic>? openedNotification;
-      await tester.pumpWidget(
-        BlocProvider(
-          create: (_) => NotificationCubit(
-            NotificationRepository(firestore: firestore),
-            foregroundMessages: const Stream.empty(),
-          ),
-          child: MaterialApp(
-            home: CustomerNotificationsScreen(
-              userId: 'customer-1',
-              onOpen: (data) => openedNotification = data,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Show updated'), findsOneWidget);
-      await tester.tap(find.text('Show updated'));
-      await tester.pumpAndSettle();
-
-      final savedNotification = await firestore
-          .collection('users')
-          .doc('customer-1')
-          .collection('notifications')
-          .doc('show-update-1')
-          .get();
-
-      expect(savedNotification.data()?['isRead'], isTrue);
-      expect(openedNotification?['showId'], 'demo-show-1');
-      expect(openedNotification?['route'], 'show_details');
-    },
-  );
-
-
 
   testWidgets('hides shows whose calendar date has passed from customer discovery', (tester) async {
     final pastDate = DateTime.now().subtract(const Duration(days: 1));

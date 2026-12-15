@@ -196,12 +196,15 @@ void main() {
       expect(after['slotCount'], 1);
     });
 
-    test('stores and clears the optional edit reason', () async {
+    test('removes the legacy Customer notification reason on the next edit', () async {
       await service.createShow(show: makeShow(), slots: [makeSlot()]);
-      await service.updateShow(makeShow(title: 'Updated Match'), editReason: 'Venue access changed');
-      expect((await showData())['lastEditReason'], 'Venue access changed');
-      await service.updateShow(makeShow(title: 'Updated Again'));
-      expect((await showData())['lastEditReason'], '');
+      await firestore.collection('shows').doc('show-1').update({
+        'lastEditReason': 'Old Customer notification reason',
+      });
+
+      await service.updateShow(makeShow(title: 'Updated Match'));
+
+      expect((await showData()).containsKey('lastEditReason'), isFalse);
     });
 
     test('moves slots to the new date when nothing is booked', () async {

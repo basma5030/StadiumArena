@@ -198,7 +198,7 @@ class ShowService {
   /// `createdAt`, `status`, `slotCount` and all booking data are never
   /// touched. When the date changes, every slot is moved to the new day at
   /// the same time of day; this is refused if any slot has booked seats.
-  Future<void> updateShow(ShowModel show, {String editReason = ''}) async {
+  Future<void> updateShow(ShowModel show) async {
     _validateShowFields(show);
     _validateImage(show.imageBase64, required: false);
 
@@ -245,7 +245,6 @@ class ShowService {
         'imageBase64': show.imageBase64,
         'showDate': Timestamp.fromDate(newDate),
         'titleLowercase': normalizeTitle(show.title),
-        'lastEditReason': editReason.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -697,5 +696,6 @@ class ShowService {
   static const List<String> _legacyShowFields = [
     'imageUrl',
     'imageStoragePath',
+    'lastEditReason',
   ];
 }

@@ -1,7 +1,6 @@
 # Standalone FCM notification backend
 
-This Node.js worker sends Vendor booking notifications without deploying
-Firebase Cloud Functions. It uses Firebase Admin on a trusted server;
+This Node.js worker sends notifications to the Vendor only, for newly confirmed bookings, without deploying Firebase Cloud Functions. It uses Firebase Admin on a trusted server;
 Firebase Admin performs the Service Account + OAuth 2.0 exchange and refreshes
 access tokens automatically.
 
@@ -35,7 +34,8 @@ npm start
 The process exposes only `GET /health`; it does not expose a public send
 endpoint. Booking delivery is driven by Firestore listeners. The Vendor app
 writes its token and platform to `vendorPushRegistration/primary` at startup
-and whenever Firebase rotates the token. The raw token is never logged.
+and whenever Firebase rotates the token. The raw token is never logged. The
+Customer app does not register FCM tokens and does not receive push or inbox notifications.
 `VENDOR_FCM_TOKEN` can be used as an optional private override.
 
 ## Deploy without Firebase Blaze
@@ -52,18 +52,13 @@ notification permissions.
 
 ## Delivery behavior
 
-- Firestore `onSnapshot` listeners watch confirmed bookings, shows, slots, and the Vendor registration document. Booking events created after the persisted startup cutoff are sent once to the registered Vendor phone.
+- Firestore `onSnapshot` listeners watch confirmed bookings and the Vendor registration document. Booking events created after the persisted startup cutoff are sent once to the registered Vendor phone.
 - Counts confirmed seats across every slot in the show.
 - Calculates capacity as the actual number of slot documents multiplied by 47.
-- Show/slot listeners detect meaningful changes (show title, description, date, status; slot label, start time, cancellation). Image-only edits do not notify. Slot `available`/`full` transitions are normalized and do not notify.
-- For each detected change, writes an inbox item under every customer with a confirmed booking for that show (or slot) and sends to that customer's registered device tokens.
-- Persists per-device delivery markers so a retry can resend failed sends without resending to devices already marked sent.
-- The initial listener snapshots establish baselines for existing shows and slots; they do not send retroactive update alerts for changes made before the worker first observed them.
-
-Show, slot, booking, and Vendor-token changes are event-driven Firestore listeners; there is no periodic full-database polling. Firestore reconnects listeners after transient network loss.
-- Reserves each Show/Slot transition in Firestore with a monotonically increasing per-record sequence and a stable pending event ID. Retries reuse that ID, while a repeated state cycle receives a new ID.
+- No notifications are generated for Customer show/slot changes, cancellations, or deletions. Customer FCM token registration and Customer notification inbox delivery have been removed.
+- Booking and Vendor-token changes are event-driven Firestore listeners; there is no periodic full-database polling. Firestore reconnects listeners after transient network loss.
 - Uses a Firestore transaction and a short processing lease to prevent normal
-  concurrent duplicate sends and to retry failed sends with bounded backoff. Pending transition state is replayed after a worker restart.
+  concurrent duplicate sends and to retry failed Vendor sends with bounded backoff.
 - The Vendor Flutter app keeps its existing local notification inbox. The local booking watcher is opt-in and disabled by default to avoid duplicating backend booking pushes.
 
 As with any external push service, a process crash after FCM accepts a message
