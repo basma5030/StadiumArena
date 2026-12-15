@@ -6,39 +6,6 @@ const {
 } = require("../notification_delivery");
 
 const FieldValue = { serverTimestamp: () => "SERVER_TIMESTAMP" };
-const logger = { error: () => {} };
-
-function createDeliveryStore() {
-  const records = new Map();
-  return {
-    records,
-    inboxRef: {
-      collection: () => ({
-        doc: (id) => ({
-          get: async () => {
-            const value = records.get(id);
-            return {
-              exists: value !== undefined,
-              get: (key) => value?.[key],
-            };
-          },
-          set: async (value) => {
-            records.set(id, { ...records.get(id), ...value });
-          },
-        }),
-      }),
-    },
-  };
-}
-
-function device(id, token) {
-  return {
-    id,
-    get: (key) => key === "token" ? token : undefined,
-    ref: { delete: async () => { device.deleted = true; } },
-  };
-}
-
 function createEventRef() {
   let record;
   return {
