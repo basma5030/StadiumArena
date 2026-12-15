@@ -276,6 +276,22 @@ test("12 - A booking without the matching slot update is rejected", async () => 
   }));
 });
 
+test("12A - Customer notification inboxes and FCM device tokens are not accessible", async () => {
+  const db = testEnv.authenticatedContext("alice").firestore();
+
+  await assertFails(getDoc(doc(db, "users/alice/notifications/old-notification")));
+  await assertFails(setDoc(doc(db, "users/alice/notifications/new-notification"), {
+    title: "Should not be writable",
+    body: "Customer notifications are disabled",
+  }));
+  await assertFails(getDoc(doc(db, "users/alice/devices/old-device")));
+  await assertFails(setDoc(doc(db, "users/alice/devices/new-device"), {
+    token: "customer-device-token-that-is-long-enough",
+    platform: "android",
+    updatedAt: serverTimestamp(),
+  }));
+});
+
 test("13 - Customers cannot read vendor notifications", async () => {
   const db = testEnv.authenticatedContext("alice").firestore();
   await assertFails(
