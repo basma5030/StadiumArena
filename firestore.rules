@@ -416,28 +416,7 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      // Customer notification inbox and per-installation FCM tokens.
-      match /notifications/{notificationId} {
-        allow read: if isOwner(userId);
-        allow create, delete: if false;
-        allow update: if isOwner(userId)
-          && request.resource.data.diff(resource.data)
-            .affectedKeys().hasOnly(['isRead'])
-          && request.resource.data.isRead is bool;
-      }
 
-      match /devices/{deviceId} {
-        allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasOnly([
-            'token', 'platform', 'updatedAt'
-          ])
-          && request.resource.data.token is string
-          && request.resource.data.token.size() > 20
-          && request.resource.data.platform in ['android', 'ios']
-          && request.resource.data.updatedAt == request.time;
-        allow delete: if isOwner(userId);
-      }
     }
 
     // Bookings (Member 5): created only together with the slot update in
