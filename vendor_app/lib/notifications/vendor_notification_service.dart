@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -13,8 +14,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 class VendorNotificationService extends ChangeNotifier {
   VendorNotificationService({
     FirebaseMessaging? messaging,
+    FirebaseFirestore? firestore,
     FlutterLocalNotificationsPlugin? localNotifications,
   }) : _messagingOverride = messaging,
+       _firestoreOverride = firestore,
        _localNotifications =
            localNotifications ?? FlutterLocalNotificationsPlugin();
 
@@ -23,6 +26,9 @@ class VendorNotificationService extends ChangeNotifier {
   static const String channelName = 'Stadium Arena alerts';
 
   final FirebaseMessaging? _messagingOverride;
+  final FirebaseFirestore? _firestoreOverride;
+  FirebaseFirestore get _firestore =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
   FirebaseMessaging get _messaging =>
       _messagingOverride ?? FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotifications;
@@ -116,12 +122,11 @@ class VendorNotificationService extends ChangeNotifier {
     await _messaging.requestPermission(alert: true, badge: true, sound: true);
     final registrationToken = await _messaging.getToken();
     if (registrationToken != null && registrationToken.isNotEmpty) {
-      debugPrint('VENDOR_FCM_TOKEN=$registrationToken');
+      unawaited(_registerVendorToken(registrationToken, force: true));
     }
-    _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen((token) {
-      // Update the backend host secret whenever Firebase rotates this token.
-      debugPrint('VENDOR_FCM_TOKEN=$token');
-    });
+    _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen(
+      (token) => _registerVendorToken(token),
+    );
 
     await _localNotifications.initialize(
       const InitializationSettings(
@@ -178,6 +183,32 @@ class VendorNotificationService extends ChangeNotifier {
     }
 
     _initialized = true;
+  }
+
+  Future<void> _registerVendorToken(
+    String token, {
+    bool force = false,
+  }) async {
+    if (token.length <= 20) return;
+    final platform = defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
+    try {
+      // Client reads are denied by Firestore rules. Use local state to avoid
+      // redundant token-refresh writes; always re-register once at app startup.
+      final preferences = await SharedPreferences.getInstance();
+      const registeredTokenKey = 'vendor_fcm_registered_token_v1';
+      if (!force && preferences.getString(registeredTokenKey) == token) {
+        return;
+      }
+      await _firestore.collection('vendorPushRegistration').doc('primary').set({
+        'token': token,
+        'platform': platform,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      await preferences.setString(registeredTokenKey, token);
+    } catch (error) {
+      // Do not include the registration token in logs.
+      debugPrint('Could not register Vendor push device: $error');
+    }
   }
 
   Future<void> handleInitialMessage() async {

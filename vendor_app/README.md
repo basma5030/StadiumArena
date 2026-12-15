@@ -30,10 +30,11 @@ when booked-seat totals increase. This is **not FCM push** and is not a
 guaranteed background delivery mechanism: Android Force Stop or a phone
 restart stops monitoring until the app is opened again.
 
-The Vendor FCM integration remains in source for future use, but is disabled
-by default because the trusted Cloud Functions have not been deployed on the
-current Firebase Spark project. No billing upgrade or Functions deployment
-has been performed. To opt in after the backend is deployed, build with:
+The Vendor app registers its FCM token in `vendorPushRegistration/primary`
+when FCM is enabled and whenever Firebase rotates the token. The separately
+hosted Node notification worker listens to this write-only registration and
+sends booking pushes to that device. This requires no Cloud Functions or
+Firebase Blaze upgrade. Enable FCM with:
 
 ```bash
 flutter run --dart-define=ENABLE_FCM_PUSH=true
@@ -77,9 +78,11 @@ cd database_setup && npm install && npm test
 
 ## Security note
 
-Vendor writes on `shows` / `slots` are allowed **without Authentication**
-(project decision). The Firestore rules only check the shape and limits of
-the data. They cannot prove that a request comes from this app — anyone with
-the project config could write well-formed data. This is a documented
-trade-off for the course project, **not** a production-ready design. The
-vendor never reads `bookings`.
+Vendor writes on `shows` / `slots` and the FCM registration are allowed
+**without Authentication** because the current product has no Vendor login.
+The registration document is write-only to clients and validates its fields,
+but these checks do not authenticate the device: another project client can
+overwrite the registered token and redirect Vendor pushes. This is a
+documented course-project trade-off, **not** a production-ready design. A
+trusted device-enrollment/App Check design or Vendor authentication is needed
+before production use. The vendor never reads `bookings`.

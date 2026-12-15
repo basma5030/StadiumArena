@@ -5,8 +5,8 @@ const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestor
 const { getMessaging } = require("firebase-admin/messaging");
 
 const PORT = Number(process.env.PORT || 8080);
-const POLL_INTERVAL_MS = Math.max(10000, Number(process.env.POLL_INTERVAL_MS || 30000));
-const VENDOR_FCM_TOKEN = (process.env.VENDOR_FCM_TOKEN || "").trim();
+const VENDOR_FCM_TOKEN_OVERRIDE = (process.env.VENDOR_FCM_TOKEN || "").trim();
+let vendorFcmToken = VENDOR_FCM_TOKEN_OVERRIDE;
 const SEATS_PER_SLOT = 47;
 const LOCK_TTL_MS = 2 * 60 * 1000;
 
@@ -44,6 +44,11 @@ const messaging = FCM_DRY_RUN
 
 let polling = false;
 let shuttingDown = false;
+const listenerUnsubscribers = new Map();
+const retryTimers = new Map();
+const retryAttempts = new Map();
+let scanRunning = false;
+let scanRequested = false;
 
 function safeId(value) {
   return String(value).replaceAll("/", "_").slice(0, 1400);
@@ -108,7 +113,7 @@ async function buildVendorPayload(bookingId, booking) {
     " booked. Total booked: " + totalBooked + "/" + totalSeats + ".";
 
   return {
-    token: VENDOR_FCM_TOKEN,
+    token: vendorFcmToken,
     data: {
       type: "booking_created",
       route: "vendor_booking",
@@ -138,14 +143,21 @@ async function buildVendorPayload(bookingId, booking) {
 async function deliverBooking(document) {
   const booking = document.data();
   if (booking.status !== "confirmed" || !booking.showId || !booking.slotId || bookedSeats(booking) <= 0) return;
-  if (!VENDOR_FCM_TOKEN || VENDOR_FCM_TOKEN.length < 20) {
-    console.error("Vendor FCM delivery is disabled: configure VENDOR_FCM_TOKEN for the trusted Vendor phone.");
+  if (!vendorFcmToken || vendorFcmToken.length < 20) {
+    console.warn("Vendor FCM token is not registered yet; booking delivery will be retried.");
+    scheduleRetry("booking-" + document.id, () => deliverBooking(document));
     return;
   }
 
   const eventRef = db.collection("vendorNotificationEvents")
     .doc(safeId("booking_" + document.id));
-  if (!await claimNotification(eventRef)) return;
+  if (!await claimNotification(eventRef)) {
+    const existing = await eventRef.get();
+    if (!existing.exists || existing.get("status") !== "sent") {
+      scheduleRetry("booking-" + document.id, () => deliverBooking(document));
+    }
+    return;
+  }
 
   try {
     const payload = await buildVendorPayload(document.id, booking);
@@ -164,6 +176,7 @@ async function deliverBooking(document) {
       updatedAt: Timestamp.now(),
     }, { merge: true });
     console.error("Vendor FCM delivery failed for booking " + document.id, error);
+    scheduleRetry("booking-" + document.id, () => deliverBooking(document));
   }
 }
 
@@ -252,7 +265,7 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
       transaction.create(stateRef, {
         hash: nextHash,
         transitionSequence: 0,
-        hashVersion: 2,
+        hashVersion: 3,
         pending: null,
         kind,
         showId,
@@ -266,16 +279,19 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
     if (existingPending && existingPending.eventId) return existingPending;
 
     // Re-baseline once because older hashes included image bytes.
-    if (snapshot.get("hashVersion") !== 2) {
+    if (snapshot.get("hashVersion") !== 3) {
       transaction.set(stateRef, {
-        hash: nextHash, hashVersion: 2, pending: null, kind, showId, showTitle,
+        hash: nextHash, hashVersion: 3, pending: null, kind, showId, showTitle,
         updatedAt: Timestamp.now(),
       }, { merge: true });
       return null;
     }
 
     if (snapshot.get("hash") === nextHash) {
-      transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
+      if (snapshot.get("kind") !== kind || snapshot.get("showId") !== showId ||
+          snapshot.get("showTitle") !== showTitle) {
+        transaction.set(stateRef, { kind, showId, showTitle }, { merge: true });
+      }
       return null;
     }
 
@@ -297,6 +313,10 @@ async function processTrackedChange({ stateId, kind, currentValue, showId, slotI
     const completedEvent = await eventRef.get();
     if (completedEvent.exists && completedEvent.get("status") === "sent") {
       await finalizeTrackedChange(stateRef, pending);
+    } else {
+      scheduleRetry("tracked-" + pending.eventId, () =>
+        processTrackedChange({ stateId, kind, currentValue, showId, slotId, showTitle, title, body, type })
+      );
     }
     return;
   }
@@ -334,7 +354,7 @@ async function finalizeTrackedChange(stateRef, pending) {
     if (!currentPending || currentPending.eventId !== pending.eventId) return;
     transaction.set(stateRef, {
       hash: pending.hash,
-      hashVersion: 2,
+      hashVersion: 3,
       transitionSequence: pending.sequence,
       pending: null,
       kind: pending.kind,
@@ -382,7 +402,7 @@ async function pollShowAndSlotChanges() {
       const slotState = {
         label: slot.label || "",
         startAt: slot.startAt || null,
-        status: slot.status || "",
+        status: slot.status === "cancelled" ? "cancelled" : "active",
       };
       if (show.status === "cancelled") continue;
       await processTrackedChange({
@@ -412,7 +432,15 @@ async function pollShowAndSlotChanges() {
 
     const eventId = safeId("show_deleted_" + showId);
     const eventRef = db.collection("backendNotificationEvents").doc(eventId);
-    if (!await claimNotification(eventRef)) continue;
+    if (!await claimNotification(eventRef)) {
+      const existing = await eventRef.get();
+      if (existing.exists && existing.get("status") === "sent") {
+        await stateDoc.ref.set({ deleted: true, deletedAt: Timestamp.now() }, { merge: true });
+      } else {
+        scheduleRetry("show-deleted-" + showId, pollShowAndSlotChanges);
+      }
+      continue;
+    }
     try {
       await notifyConfirmedCustomers({
         eventId,
@@ -502,7 +530,7 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify({
       status: "ok",
       service: "stadium-arena-notification-backend",
-      pollIntervalMs: POLL_INTERVAL_MS,
+      listenerMode: "firestore-onSnapshot",
     }));
     return;
   }
@@ -510,18 +538,143 @@ const server = http.createServer((request, response) => {
   response.end(JSON.stringify({ error: "not_found" }));
 });
 
-let pollTimer = null;
+function scheduleRetry(key, work) {
+  if (shuttingDown || retryTimers.has(key)) return;
+  const attempt = (retryAttempts.get(key) || 0) + 1;
+  retryAttempts.set(key, attempt);
+  const delay = Math.min(60000, 1000 * (2 ** Math.min(attempt - 1, 6)));
+  const timer = setTimeout(async () => {
+    retryTimers.delete(key);
+    if (shuttingDown) return;
+    try {
+      await work();
+      retryAttempts.delete(key);
+    } catch (error) {
+      console.error("Notification retry failed: " + key, error);
+      scheduleRetry(key, work);
+    }
+  }, delay);
+  retryTimers.set(key, timer);
+}
+
+function requestShowScan() {
+  scanRequested = true;
+  if (scanRunning || shuttingDown) return;
+  scanRunning = true;
+  void (async () => {
+    try {
+      while (scanRequested && !shuttingDown) {
+        scanRequested = false;
+        await pollShowAndSlotChanges();
+      }
+    } catch (error) {
+      console.error("Show/slot listener processing failed", error);
+      scheduleRetry("show-slot-scan", pollShowAndSlotChanges);
+    } finally {
+      scanRunning = false;
+      if (scanRequested && !shuttingDown) requestShowScan();
+    }
+  })();
+}
+
+function stopListeners() {
+  for (const unsubscribe of listenerUnsubscribers.values()) {
+    try { unsubscribe(); } catch (error) {
+      console.error("Could not stop Firestore listener", error);
+    }
+  }
+  listenerUnsubscribers.clear();
+  for (const timer of retryTimers.values()) clearTimeout(timer);
+  retryTimers.clear();
+  retryAttempts.clear();
+  scanRequested = false;
+}
+
+async function startListeners() {
+  if (shuttingDown) return;
+  if (listenerUnsubscribers.size > 0) return;
+
+  const baseline = await getVendorBookingBaseline();
+
+  const showsUnsubscribe = db.collection("shows").onSnapshot(
+    () => requestShowScan(),
+    (error) => {
+      console.error("Shows listener failed; Firestore will be reconnected", error);
+      scheduleRetry("listeners-reconnect", async () => {
+        stopListeners();
+        await startListeners();
+      });
+    },
+  );
+  listenerUnsubscribers.set("shows", showsUnsubscribe);
+
+  const slotsUnsubscribe = db.collectionGroup("slots").onSnapshot(
+    () => requestShowScan(),
+    (error) => {
+      console.error("Slots listener failed; Firestore will be reconnected", error);
+      scheduleRetry("listeners-reconnect", async () => {
+        stopListeners();
+        await startListeners();
+      });
+    },
+  );
+  listenerUnsubscribers.set("slots", slotsUnsubscribe);
+
+  // The persisted startup cutoff excludes historical bookings. Querying only
+  // createdAt avoids requiring a composite index; status is checked locally.
+  const bookingsUnsubscribe = db.collection("bookings")
+    .where("createdAt", ">", baseline)
+    .onSnapshot((snapshot) => {
+      for (const change of snapshot.docChanges()) {
+        const document = change.doc;
+        if (document.get("status") !== "confirmed") continue;
+        if (change.type !== "added" && change.type !== "modified") continue;
+        void deliverBooking(document).catch((error) => {
+          console.error("Vendor booking notification failed", error);
+          scheduleRetry("booking-" + document.id, () => deliverBooking(document));
+        });
+      }
+    }, (error) => {
+      console.error("Bookings listener failed; Firestore will be reconnected", error);
+      scheduleRetry("listeners-reconnect", async () => {
+        stopListeners();
+        await startListeners();
+      });
+    });
+  listenerUnsubscribers.set("bookings", bookingsUnsubscribe);
+
+  const tokenUnsubscribe = db.collection("vendorPushRegistration").doc("primary")
+    .onSnapshot((snapshot) => {
+      const registeredToken = snapshot.exists ? String(snapshot.get("token") || "").trim() : "";
+      vendorFcmToken = VENDOR_FCM_TOKEN_OVERRIDE || registeredToken;
+    }, (error) => {
+      console.error("Vendor token listener failed", error);
+      scheduleRetry("listeners-reconnect", async () => {
+        stopListeners();
+        await startListeners();
+      });
+    });
+  listenerUnsubscribers.set("vendor-token", tokenUnsubscribe);
+
+  // Revisit durable pending state after a worker restart. The listeners' first
+  // snapshots establish baselines for current shows/slots and replay bookings
+  // created after the persisted booking cutoff.
+  requestShowScan();
+}
+
 function start() {
   server.listen(PORT, () => {
     console.log("Stadium Arena notification backend listening on " + PORT);
-    void pollBookings();
-    pollTimer = setInterval(() => void pollBookings(), POLL_INTERVAL_MS);
+    void startListeners().catch((error) => {
+      console.error("Could not start Firestore listeners", error);
+      scheduleRetry("listener-startup", startListeners);
+    });
   });
 }
 
 function shutdown() {
   shuttingDown = true;
-  if (pollTimer) clearInterval(pollTimer);
+  stopListeners();
   server.close(() => process.exit(0));
 }
 
@@ -531,4 +684,7 @@ if (require.main === module) {
   process.on("SIGINT", shutdown);
 }
 
-module.exports = { db, pollBookings, pollShowAndSlotChanges, notifyConfirmedCustomers, start };
+module.exports = {
+  db, pollBookings, pollShowAndSlotChanges, notifyConfirmedCustomers,
+  start, startListeners, stopListeners, scheduleRetry,
+};

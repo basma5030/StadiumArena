@@ -14,11 +14,18 @@ import 'notifications/booking_summary.dart';
 import 'notifications/vendor_notification_service.dart';
 import 'routes/app_routes.dart';
 
-/// Enable FCM topic subscription and message listeners. Server-side delivery
-/// is provided by the separately hosted OAuth notification worker.
+/// Enable FCM registration and message listeners. Server-side delivery is
+/// provided by the separately hosted OAuth notification worker.
 const bool _enableFcmPush = bool.fromEnvironment(
   'ENABLE_FCM_PUSH',
   defaultValue: true,
+);
+
+/// Optional diagnostic summary; disabled by default to avoid a surprise
+/// notification every time the Vendor opens or resumes the app.
+const bool _showBookingSummaryOnOpen = bool.fromEnvironment(
+  'SHOW_BOOKING_SUMMARY_ON_OPEN',
+  defaultValue: false,
 );
 
 Future<void> main() async {
@@ -60,8 +67,9 @@ Future<void> main() async {
 
   final showService = ShowService();
 
-  // Show a summary only when at least one seat is actually booked.
-  _showBookingSummary(showService);
+  if (_showBookingSummaryOnOpen) {
+    _showBookingSummary(showService);
+  }
 
   // Also when the vendor comes back after being away for more than 30 seconds.
   DateTime? leftAt;
@@ -71,7 +79,9 @@ Future<void> main() async {
       if (_enableFcmPush) unawaited(notificationService.refresh());
       final away = leftAt == null ? null : DateTime.now().difference(leftAt!);
       leftAt = null;
-      if (away != null && away > const Duration(seconds: 30)) {
+      if (_showBookingSummaryOnOpen &&
+          away != null &&
+          away > const Duration(seconds: 30)) {
         _showBookingSummary(showService);
       }
     },
