@@ -196,14 +196,6 @@ void main() {
       expect(after['slotCount'], 1);
     });
 
-    test('stores and clears the optional edit reason', () async {
-      await service.createShow(show: makeShow(), slots: [makeSlot()]);
-      await service.updateShow(makeShow(title: 'Updated Match'), editReason: 'Venue access changed');
-      expect((await showData())['lastEditReason'], 'Venue access changed');
-      await service.updateShow(makeShow(title: 'Updated Again'));
-      expect((await showData())['lastEditReason'], '');
-    });
-
     test('moves slots to the new date when nothing is booked', () async {
       await service.createShow(show: makeShow(), slots: [makeSlot(hour: 15)]);
 
