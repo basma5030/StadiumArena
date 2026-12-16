@@ -77,13 +77,9 @@ class SlotSeatsScreen extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 8,
-                      children: [
-                        _SeatLegend(color: colors.primary, label: 'Available'),
-                        _SeatLegend(color: colors.error, label: 'Booked'),
-                      ],
+                    const SeatLegend(
+                      showSelected: false,
+                      showOwnBooked: false,
                     ),
                   ],
                 ),
@@ -134,28 +130,3 @@ class SlotSeatsScreen extends StatelessWidget {
   }
 }
 
-class _SeatLegend extends StatelessWidget {
-  const _SeatLegend({required this.color, required this.label});
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(label),
-      ],
-    );
-  }
-}
