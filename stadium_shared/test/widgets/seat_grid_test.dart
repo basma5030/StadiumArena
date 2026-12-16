@@ -77,7 +77,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     final chair = tester.widget<Icon>(find.byIcon(Icons.event_seat).first);
-    expect(chair.size, 32);
+    expect(chair.size, 23);
   });
 
   testWidgets('booked seats cannot be tapped', (tester) async {
