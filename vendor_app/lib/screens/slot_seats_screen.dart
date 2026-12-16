@@ -85,41 +85,13 @@ class SlotSeatsScreen extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: GridView.builder(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 7,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                    childAspectRatio: 1,
+                  child: SeatGrid(
+                    bookedSeats: booked,
+                    readOnly: true,
+                    enabled: false,
                   ),
-                  itemCount: slot.totalSeats,
-                  itemBuilder: (context, index) {
-                    final seatNumber = index + 1;
-                    final isBooked = booked.contains(seatNumber);
-                    return DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: isBooked
-                            ? colors.errorContainer
-                            : colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isBooked ? colors.error : colors.primary,
-                        ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          '$seatNumber',
-                          style: TextStyle(
-                            color: isBooked
-                                ? colors.onErrorContainer
-                                : colors.onPrimaryContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
                 ),
               ),
             ],
