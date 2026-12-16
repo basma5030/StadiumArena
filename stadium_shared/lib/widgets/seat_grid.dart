@@ -4,10 +4,9 @@ import '../firestore_constants.dart';
 
 /// The 47-seat grid shared by both apps.
 ///
-/// Contract (CONTRACTS.md): `bookedSeats`, `selectedSeats`, `onSeatTap`,
-/// `readOnly`. The widget never talks to Firestore itself.
-///
-/// Colors: white = available, grey = booked, green = selected by this user.
+/// Rows 1–4 contain 4 seats on the left and 5 on the right, with a central
+/// aisle. The final row contains 11 adjacent seats with no aisle or spacing.
+/// Seat numbering and booking state are unchanged.
 class SeatGrid extends StatelessWidget {
   const SeatGrid({
     super.key,
@@ -31,6 +30,8 @@ class SeatGrid extends StatelessWidget {
 
   /// False while a booking is being submitted or the slot is not bookable.
   final bool enabled;
+
+  /// Retained for source compatibility with existing callers.
   final int seatsPerRow;
 
   static const Color availableColor = Colors.white;
@@ -44,30 +45,74 @@ class SeatGrid extends StatelessWidget {
     final seatCount =
         StadiumLimits.maxSeatNumber - StadiumLimits.minSeatNumber + 1;
 
-    return GridView.builder(
-      padding: EdgeInsets.zero,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: seatsPerRow,
-        mainAxisExtent: 46,
-      ),
-      itemCount: seatCount,
-      itemBuilder: (context, index) {
-        final seat = StadiumLimits.minSeatNumber + index;
-        final isBooked = booked.contains(seat);
-
-        return _SeatTile(
+    Widget tile(int seat, {bool flush = false}) {
+      final isBooked = booked.contains(seat);
+      return Expanded(
+        child: _SeatTile(
           number: seat,
           isBooked: isBooked,
           isOwnBooked: isBooked && ownBookedSeats.contains(seat),
           isSelected: selectedSeats.contains(seat),
-          onTap:
-              readOnly || !enabled || isBooked || onSeatTap == null
-                  ? null
-                  : () => onSeatTap!(seat),
-        );
-      },
+          flush: flush,
+          onTap: readOnly || !enabled || isBooked || onSeatTap == null
+              ? null
+              : () => onSeatTap!(seat),
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+    for (var row = 0; row < 4; row++) {
+      final firstSeat = StadiumLimits.minSeatNumber + row * 9;
+      rows.add(
+        SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Row(
+                  children: [
+                    for (var seat = firstSeat; seat < firstSeat + 4; seat++)
+                      tile(seat),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 5,
+                child: Row(
+                  children: [
+                    for (var seat = firstSeat + 4; seat < firstSeat + 9; seat++)
+                      tile(seat),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      rows.add(const SizedBox(height: 8));
+    }
+
+    final lastRowStart = StadiumLimits.minSeatNumber + 36;
+    rows.add(
+      SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            for (var seat = lastRowStart; seat < lastRowStart + 11; seat++)
+              tile(seat, flush: true),
+          ],
+        ),
+      ),
+    );
+
+    assert(seatCount == 47);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
     );
   }
 }
@@ -79,6 +124,7 @@ class _SeatTile extends StatelessWidget {
     required this.isOwnBooked,
     required this.isSelected,
     required this.onTap,
+    required this.flush,
   });
 
   final int number;
@@ -86,6 +132,7 @@ class _SeatTile extends StatelessWidget {
   final bool isOwnBooked;
   final bool isSelected;
   final VoidCallback? onTap;
+  final bool flush;
 
   @override
   Widget build(BuildContext context) {
@@ -110,53 +157,54 @@ class _SeatTile extends StatelessWidget {
       numberColor = const Color(0xFF263238);
     }
 
-    final state = isOwnBooked ? 'booked by you' : (isBooked ? 'unavailable' : (isSelected ? 'selected' : 'available'));
+    final state = isOwnBooked
+        ? 'booked by you'
+        : (isBooked ? 'unavailable' : (isSelected ? 'selected' : 'available'));
 
     return Semantics(
       label: 'Seat $number, $state',
       button: onTap != null,
       child: Padding(
-        padding: const EdgeInsets.all(2),
+        padding: EdgeInsets.all(flush ? 0 : 1),
         child: Material(
           key: ValueKey('seat-$number'),
           color: fill,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(flush ? 2 : 6),
             side: const BorderSide(color: Colors.black26),
           ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(flush ? 2 : 6),
             onTap: onTap,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 Icon(
                   Icons.event_seat,
-                  size: 32,
+                  size: flush ? 19 : 23,
                   color: chairColor,
                 ),
                 Positioned(
-                  top: 14,
+                  bottom: 4,
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 20),
+                    constraints: const BoxConstraints(minWidth: 16),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 2,
+                      horizontal: 1,
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? Colors.white.withValues(alpha: 0.92)
-                          : Colors.white.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(4),
+                      color: Colors.white.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                     child: Text(
                       '$number',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 9,
+                        fontSize: 8,
                         height: 1,
                         fontWeight: FontWeight.w800,
-                        color: isSelected ? chairColor : numberColor,
+                        color: numberColor,
                       ),
                     ),
                   ),
@@ -172,9 +220,14 @@ class _SeatTile extends StatelessWidget {
 
 /// Small legend: Available / Booked / Selected.
 class SeatLegend extends StatelessWidget {
-  const SeatLegend({super.key, this.showSelected = true});
+  const SeatLegend({
+    super.key,
+    this.showSelected = true,
+    this.showOwnBooked = true,
+  });
 
   final bool showSelected;
+  final bool showOwnBooked;
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +256,7 @@ class SeatLegend extends StatelessWidget {
         item(SeatGrid.availableColor, 'Available'),
         item(SeatGrid.bookedColor, 'Booked'),
         if (showSelected) item(SeatGrid.selectedColor, 'Selected'),
-        item(SeatGrid.ownBookedColor, 'Your booking'),
+        if (showOwnBooked) item(SeatGrid.ownBookedColor, 'Your booking'),
       ],
     );
   }

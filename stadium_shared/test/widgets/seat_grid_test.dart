@@ -9,18 +9,25 @@ Future<void> pumpGrid(WidgetTester tester, Widget grid) =>
     tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: grid))));
 
 void main() {
-  testWidgets('uses a non-scrollable GridView with eight seats per row', (
+  testWidgets('uses four split rows and one uninterrupted final row', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(328, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await pumpGrid(tester, const SeatGrid(bookedSeats: []));
 
-    final grid = tester.widget<GridView>(find.byType(GridView));
-    final delegate =
-        grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+    final rowOneLeft = tester.getRect(find.byKey(const ValueKey('seat-4')));
+    final rowOneRight = tester.getRect(find.byKey(const ValueKey('seat-5')));
+    expect(rowOneRight.left - rowOneLeft.right, greaterThan(10));
 
-    expect(delegate.crossAxisCount, 8);
-    expect(grid.shrinkWrap, isTrue);
-    expect(grid.physics, isA<NeverScrollableScrollPhysics>());
+    final lastLeft = tester.getRect(find.byKey(const ValueKey('seat-41')));
+    final lastRight = tester.getRect(find.byKey(const ValueKey('seat-42')));
+    expect((lastRight.left - lastLeft.right).abs(), lessThan(0.1));
+    expect(find.byKey(const ValueKey('seat-47')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows 47 numbered cinema-style seats with the right colors', (
@@ -65,12 +72,12 @@ void main() {
 
     await pumpGrid(tester, const SeatGrid(bookedSeats: []));
 
-    expect(find.byType(GridView), findsOneWidget);
+    expect(find.byType(GridView), findsNothing);
     expect(find.byKey(const ValueKey('seat-47')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     final chair = tester.widget<Icon>(find.byIcon(Icons.event_seat).first);
-    expect(chair.size, 32);
+    expect(chair.size, 23);
   });
 
   testWidgets('booked seats cannot be tapped', (tester) async {
