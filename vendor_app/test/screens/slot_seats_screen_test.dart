@@ -21,7 +21,7 @@ void main() {
         id: 'show-1',
         title: 'Test Show',
         description: 'Test',
-        imageBase64: '',
+        imageBase64: 'aGVsbG8=',
         showDate: DateTime(2030, 12, 12),
         status: ShowStatus.active,
       ),
